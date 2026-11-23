@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Meu Controle Financeiro - API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "API do controle financeiro. Respostas seguem o formato { status, message, data, error }."
   },
   "components": {
@@ -35,10 +35,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "userId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "name": {
             "type": "string",
             "maxLength": 40
@@ -50,6 +46,25 @@
               2
             ],
             "description": "1 = conta corrente, 2 = cartão de crédito"
+          },
+          "closingDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "nullable": true,
+            "description": "Cartão: dia do fechamento (em mês mais curto, o último dia)"
+          },
+          "dueDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "nullable": true,
+            "description": "Cartão: dia do vencimento. O mês do vencimento é o mês de caixa da fatura"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           },
           "createdAt": {
             "type": "string",
@@ -63,6 +78,10 @@
       },
       "AccountInput": {
         "type": "object",
+        "required": [
+          "name"
+        ],
+        "description": "Cartão (type 2) exige closingDay e dueDay diferentes; conta corrente (type 1) não tem dias.",
         "properties": {
           "name": {
             "type": "string",
@@ -75,11 +94,20 @@
               2
             ],
             "default": 1
+          },
+          "closingDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "nullable": true
+          },
+          "dueDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "nullable": true
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       },
       "Category": {
         "type": "object",
@@ -140,34 +168,34 @@
       },
       "Period": {
         "type": "object",
+        "description": "Fatura do cartão. Criada sozinha a partir dos dias da conta (na importação da fatura).",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "userId": {
+          "accountId": {
             "type": "string",
             "format": "uuid"
           },
-          "description": {
-            "type": "string",
-            "maxLength": 40
+          "cashYear": {
+            "type": "integer"
           },
-          "account": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+          "cashMonth": {
+            "type": "integer",
+            "description": "Mês de caixa = mês do vencimento"
           },
-          "initialDate": {
+          "startDate": {
             "type": "string",
-            "format": "date",
-            "example": "2026-11-05"
+            "format": "date"
           },
-          "finalDate": {
+          "closingDate": {
             "type": "string",
-            "format": "date",
-            "example": "2026-11-05",
-            "nullable": true
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
           },
           "createdAt": {
             "type": "string",
@@ -179,33 +207,6 @@
           }
         }
       },
-      "PeriodInput": {
-        "type": "object",
-        "properties": {
-          "description": {
-            "type": "string",
-            "maxLength": 40,
-            "default": "NEW_PERIOD"
-          },
-          "account": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "initialDate": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-11-05",
-            "description": "Padrão: hoje"
-          },
-          "finalDate": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-11-05",
-            "nullable": true
-          }
-        }
-      },
       "Transaction": {
         "type": "object",
         "properties": {
@@ -213,32 +214,81 @@
             "type": "string",
             "format": "uuid"
           },
-          "userId": {
+          "accountId": {
             "type": "string",
             "format": "uuid"
+          },
+          "periodId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Fatura (só cartão)"
           },
           "date": {
             "type": "string",
             "format": "date",
-            "example": "2026-11-05"
+            "description": "Data do lançamento (no cartão, a data da compra, só informativa)"
           },
-          "amount": {
+          "description": {
             "type": "string",
-            "pattern": "^-?\\d{1,8}(\\.\\d{1,2})?$",
-            "example": "150.00",
-            "description": "Valor em Reais (aceita número ou texto; sempre devolvido como texto com 2 casas). A Entrega 1 passa a usar centavos inteiros."
+            "maxLength": 200
           },
-          "account": {
-            "type": "string",
-            "format": "uuid"
+          "amountCents": {
+            "type": "integer",
+            "description": "Com sinal: positivo aumenta o realizado da categoria (gasto numa despesa, entrada numa receita); negativo abate (estorno, reembolso)"
           },
-          "category": {
-            "type": "string",
-            "format": "uuid"
+          "cashYear": {
+            "type": "integer"
           },
-          "period": {
+          "cashMonth": {
+            "type": "integer",
+            "description": "Mês em que pesa (regime de caixa). Conta corrente: mês da data; cartão: mês da fatura"
+          },
+          "categoryId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true,
+            "description": "null = pendente de classificação"
+          },
+          "installmentNumber": {
+            "type": "integer",
+            "nullable": true
+          },
+          "installmentTotal": {
+            "type": "integer",
+            "nullable": true
+          },
+          "cardLast4": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "ignoredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Ignorada: fora de todos os totais"
+          },
+          "reimbursesId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Este lançamento é reembolso daquela despesa"
+          },
+          "reimbursedCents": {
+            "type": "integer",
+            "description": "Quanto desta despesa já foi reembolsado (soma positiva)"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "IMPORT"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -252,38 +302,45 @@
       },
       "TransactionInput": {
         "type": "object",
+        "required": [
+          "date",
+          "description",
+          "amountCents",
+          "accountId"
+        ],
+        "description": "Lançamento manual, só em conta corrente (o cartão vem da importação da fatura). Reembolso: informe reimbursesId e valor negativo; a categoria é a da despesa.",
         "properties": {
           "date": {
             "type": "string",
-            "format": "date",
-            "example": "2026-11-05"
+            "format": "date"
           },
-          "amount": {
+          "description": {
             "type": "string",
-            "pattern": "^-?\\d{1,8}(\\.\\d{1,2})?$",
-            "example": "150.00",
-            "description": "Valor em Reais (aceita número ou texto; sempre devolvido como texto com 2 casas). A Entrega 1 passa a usar centavos inteiros."
+            "maxLength": 200
           },
-          "account": {
-            "type": "string",
-            "format": "uuid"
+          "amountCents": {
+            "type": "integer",
+            "description": "Diferente de zero, com sinal"
           },
-          "category": {
+          "accountId": {
             "type": "string",
             "format": "uuid"
           },
-          "period": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "reimbursesId": {
             "type": "string",
             "format": "uuid"
           }
-        },
-        "required": [
-          "date",
-          "amount",
-          "account",
-          "category",
-          "period"
-        ]
+        }
       },
       "CategoryGroup": {
         "type": "object",
@@ -680,66 +737,45 @@
       },
       "Results": {
         "type": "object",
+        "description": "Mês fechado usa o realizado (source ACTUAL); mês aberto usa o orçado (BUDGET). Cada mês traz as duas versões.",
         "properties": {
           "year": {
             "type": "integer"
           },
-          "source": {
-            "type": "string",
-            "enum": [
-              "BUDGET"
-            ],
-            "description": "Entrega 1: só orçado"
+          "closedMonths": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
           },
           "months": {
             "type": "array",
             "items": {
               "allOf": [
                 {
-                  "type": "object",
-                  "properties": {
-                    "month": {
-                      "type": "integer"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ResultLine"
                 },
                 {
                   "type": "object",
                   "properties": {
-                    "grossRevenueCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Receita bruta"
+                    "month": {
+                      "type": "integer"
                     },
-                    "workExpensesCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Despesas de trabalho"
+                    "closed": {
+                      "type": "boolean"
                     },
-                    "revenueBeforeInvestmentsCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Receita antes de investimentos"
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "ACTUAL",
+                        "BUDGET"
+                      ]
                     },
-                    "investmentsCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Investimentos"
+                    "budget": {
+                      "$ref": "#/components/schemas/ResultLine"
                     },
-                    "netRevenueCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Receita líquida"
-                    },
-                    "personalExpensesCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Despesas pessoais (BASICO)"
-                    },
-                    "netResultCents": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Resultado líquido (negativo = prejuízo)"
+                    "actual": {
+                      "$ref": "#/components/schemas/ResultLine"
                     }
                   }
                 }
@@ -747,44 +783,13 @@
             }
           },
           "total": {
-            "type": "object",
-            "properties": {
-              "grossRevenueCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Receita bruta"
-              },
-              "workExpensesCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Despesas de trabalho"
-              },
-              "revenueBeforeInvestmentsCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Receita antes de investimentos"
-              },
-              "investmentsCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Investimentos"
-              },
-              "netRevenueCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Receita líquida"
-              },
-              "personalExpensesCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Despesas pessoais (BASICO)"
-              },
-              "netResultCents": {
-                "type": "integer",
-                "format": "int64",
-                "description": "Resultado líquido (negativo = prejuízo)"
-              }
-            }
+            "$ref": "#/components/schemas/ResultLine"
+          },
+          "budgetTotal": {
+            "$ref": "#/components/schemas/ResultLine"
+          },
+          "actualTotal": {
+            "$ref": "#/components/schemas/ResultLine"
           }
         }
       },
@@ -818,6 +823,286 @@
             "maxLength": 500,
             "nullable": true,
             "description": "Vazio ou null remove o comentário"
+          }
+        }
+      },
+      "AccountUpdate": {
+        "type": "object",
+        "description": "Envie só os campos a alterar. O tipo não muda. Dias só em cartão; valem para faturas criadas depois.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "closingDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "dueDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TransactionUpdate": {
+        "type": "object",
+        "description": "Envie só os campos a alterar. Importado da fatura: só categoryId, note e ignored. Trocar a categoria de uma despesa leva junto os reembolsos dela.",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "Vazio remove"
+          },
+          "ignored": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CategorizeInput": {
+        "type": "object",
+        "required": [
+          "ids",
+          "categoryId"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "null volta para pendente"
+          }
+        }
+      },
+      "ResultLine": {
+        "type": "object",
+        "properties": {
+          "grossRevenueCents": {
+            "type": "integer"
+          },
+          "workExpensesCents": {
+            "type": "integer"
+          },
+          "revenueBeforeInvestmentsCents": {
+            "type": "integer"
+          },
+          "investmentsCents": {
+            "type": "integer"
+          },
+          "netRevenueCents": {
+            "type": "integer"
+          },
+          "personalExpensesCents": {
+            "type": "integer"
+          },
+          "netResultCents": {
+            "type": "integer"
+          }
+        }
+      },
+      "MonthSummary": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "RECEITA",
+                    "DESPESA"
+                  ]
+                },
+                "resultClass": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "budgetCents": {
+                  "type": "integer"
+                },
+                "actualCents": {
+                  "type": "integer"
+                },
+                "remainingCents": {
+                  "type": "integer",
+                  "description": "Orçado − realizado"
+                },
+                "categories": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "archived": {
+                        "type": "boolean"
+                      },
+                      "budgetCents": {
+                        "type": "integer"
+                      },
+                      "actualCents": {
+                        "type": "integer"
+                      },
+                      "remainingCents": {
+                        "type": "integer",
+                        "description": "Orçado − realizado"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "revenue": {
+                "type": "object",
+                "properties": {
+                  "budgetCents": {
+                    "type": "integer"
+                  },
+                  "actualCents": {
+                    "type": "integer"
+                  },
+                  "remainingCents": {
+                    "type": "integer",
+                    "description": "Orçado − realizado"
+                  }
+                }
+              },
+              "expense": {
+                "type": "object",
+                "properties": {
+                  "budgetCents": {
+                    "type": "integer"
+                  },
+                  "actualCents": {
+                    "type": "integer"
+                  },
+                  "remainingCents": {
+                    "type": "integer",
+                    "description": "Orçado − realizado"
+                  }
+                }
+              },
+              "balance": {
+                "type": "object",
+                "properties": {
+                  "budgetCents": {
+                    "type": "integer"
+                  },
+                  "actualCents": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "pending": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "amountCents": {
+                "type": "integer"
+              }
+            },
+            "description": "Lançamentos sem categoria no mês (fora do realizado)"
+          }
+        }
+      },
+      "Months": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "integer"
+                },
+                "closed": {
+                  "type": "boolean"
+                },
+                "pendingCount": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "MonthInput": {
+        "type": "object",
+        "required": [
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean",
+            "description": "true fecha (só sem pendentes); false reabre"
           }
         }
       }
@@ -1081,13 +1366,27 @@
         "tags": [
           "Accounts"
         ],
-        "summary": "Lista Accounts",
+        "summary": "Lista contas",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Inclui arquivadas"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Sucesso",
@@ -1206,7 +1505,7 @@
             }
           },
           "409": {
-            "description": "Registro duplicado",
+            "description": "Conflito",
             "content": {
               "application/json": {
                 "schema": {
@@ -1237,7 +1536,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
         "responses": {
@@ -1302,7 +1602,7 @@
         "tags": [
           "Accounts"
         ],
-        "summary": "Atualiza conta (envie apenas os campos a alterar)",
+        "summary": "Altera conta",
         "security": [
           {
             "bearerAuth": []
@@ -1316,7 +1616,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
         "requestBody": {
@@ -1324,8 +1625,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AccountInput",
-                "description": "Todos os campos opcionais; ao menos um é obrigatório"
+                "$ref": "#/components/schemas/AccountUpdate"
               }
             }
           }
@@ -1406,9 +1706,11 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
+        "description": "Conta com lançamentos dá 409: arquive com PUT {archived: true}.",
         "responses": {
           "200": {
             "description": "Sucesso",
@@ -1466,7 +1768,7 @@
             }
           },
           "409": {
-            "description": "Registro em uso",
+            "description": "Conflito",
             "content": {
               "application/json": {
                 "schema": {
@@ -2742,7 +3044,7 @@
             "description": "Ano do calendário"
           }
         ],
-        "description": "Receita bruta − Despesas de trabalho = Receita antes de investimentos − Investimentos = Receita líquida − Despesas pessoais = Resultado líquido. Entrega 1: só orçado.",
+        "description": "Receita bruta − Despesas de trabalho = Receita antes de investimentos − Investimentos = Receita líquida − Despesas pessoais = Resultado líquido. Mês fechado usa o realizado; mês aberto, o orçado.",
         "responses": {
           "200": {
             "description": "Sucesso",
@@ -2797,7 +3099,7 @@
         "tags": [
           "Periods"
         ],
-        "summary": "Lista Periods",
+        "summary": "Lista faturas",
         "security": [
           {
             "bearerAuth": []
@@ -2805,13 +3107,23 @@
         ],
         "parameters": [
           {
-            "name": "account",
+            "name": "accountId",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Conta"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Ano de caixa"
           }
         ],
         "responses": {
@@ -2864,84 +3176,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Periods"
-        ],
-        "summary": "Cria período",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PeriodInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Sucesso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "integer",
-                      "example": 200
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Period"
-                    },
-                    "error": {
-                      "nullable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Não autenticado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Registro duplicado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/periods/{id}": {
@@ -2949,7 +3183,7 @@
         "tags": [
           "Periods"
         ],
-        "summary": "Consulta período",
+        "summary": "Consulta fatura",
         "security": [
           {
             "bearerAuth": []
@@ -2963,7 +3197,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
         "responses": {
@@ -3014,185 +3249,6 @@
           },
           "404": {
             "description": "Não encontrado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Periods"
-        ],
-        "summary": "Atualiza período (envie apenas os campos a alterar)",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PeriodInput",
-                "description": "Todos os campos opcionais; ao menos um é obrigatório"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Sucesso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "integer",
-                      "example": 200
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Period"
-                    },
-                    "error": {
-                      "nullable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Não autenticado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Não encontrado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Periods"
-        ],
-        "summary": "Exclui período",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Sucesso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "integer",
-                      "example": 200
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Period"
-                    },
-                    "error": {
-                      "nullable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Não autenticado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Não encontrado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Registro em uso",
             "content": {
               "application/json": {
                 "schema": {
@@ -3209,7 +3265,7 @@
         "tags": [
           "Transactions"
         ],
-        "summary": "Lista Transactions",
+        "summary": "Lista lançamentos",
         "security": [
           {
             "bearerAuth": []
@@ -3217,74 +3273,96 @@
         ],
         "parameters": [
           {
-            "name": "period",
+            "name": "year",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "account",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "category",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "example": "2026-11-05"
+              "type": "integer"
             },
-            "description": "Data inicial (inclusive)"
+            "description": "Ano de caixa"
           },
           {
-            "name": "to",
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Mês de caixa (exige year)"
+          },
+          {
+            "name": "accountId",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date",
-              "example": "2026-11-05"
+              "format": "uuid"
             },
-            "description": "Data final (inclusive)"
+            "description": "Conta"
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Categoria"
+          },
+          {
+            "name": "periodId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fatura"
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "true = só sem categoria; false = só categorizados"
+          },
+          {
+            "name": "ignored",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "true = só ignorados; false = só não ignorados"
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 500,
-              "default": 200
-            }
+              "type": "integer"
+            },
+            "description": "Máximo (padrão 500)"
           },
           {
             "name": "offset",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0
-            }
+              "type": "integer"
+            },
+            "description": "Deslocamento"
           }
         ],
         "responses": {
@@ -3342,7 +3420,7 @@
         "tags": [
           "Transactions"
         ],
-        "summary": "Cria lançamento",
+        "summary": "Cria lançamento manual",
         "security": [
           {
             "bearerAuth": []
@@ -3403,16 +3481,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Registro duplicado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -3436,7 +3504,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
         "responses": {
@@ -3501,7 +3570,7 @@
         "tags": [
           "Transactions"
         ],
-        "summary": "Atualiza lançamento (envie apenas os campos a alterar)",
+        "summary": "Altera lançamento",
         "security": [
           {
             "bearerAuth": []
@@ -3515,7 +3584,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
         "requestBody": {
@@ -3523,8 +3593,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TransactionInput",
-                "description": "Todos os campos opcionais; ao menos um é obrigatório"
+                "$ref": "#/components/schemas/TransactionUpdate"
               }
             }
           }
@@ -3591,7 +3660,7 @@
         "tags": [
           "Transactions"
         ],
-        "summary": "Exclui lançamento",
+        "summary": "Exclui lançamento manual",
         "security": [
           {
             "bearerAuth": []
@@ -3605,9 +3674,11 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Id"
           }
         ],
+        "description": "Importado: use ignored. Despesa com reembolsos dá 409.",
         "responses": {
           "200": {
             "description": "Sucesso",
@@ -3665,7 +3736,346 @@
             }
           },
           "409": {
-            "description": "Registro em uso",
+            "description": "Conflito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/transactions/categorize": {
+      "put": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Categoriza vários lançamentos",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategorizeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "updated": {
+                          "type": "integer",
+                          "description": "Linhas alteradas (inclui os reembolsos ligados)"
+                        }
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary/{year}/{month}": {
+      "get": {
+        "tags": [
+          "Summary"
+        ],
+        "summary": "Acompanhamento do mês: orçado × realizado × saldo",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100
+            },
+            "description": "Ano do calendário"
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "description": "Mês (1 a 12)"
+          }
+        ],
+        "description": "Por mês de caixa. Realizado = lançamentos categorizados e não ignorados.",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MonthSummary"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/months/{year}": {
+      "get": {
+        "tags": [
+          "Months"
+        ],
+        "summary": "Meses do ano: fechado e pendentes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100
+            },
+            "description": "Ano do calendário"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Months"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/months/{year}/{month}": {
+      "put": {
+        "tags": [
+          "Months"
+        ],
+        "summary": "Fecha ou reabre o mês",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100
+            },
+            "description": "Ano do calendário"
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "description": "Mês (1 a 12)"
+          }
+        ],
+        "description": "Fechar exige o mês sem pendentes (409). Mês fechado: o Resultado usa o realizado.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MonthInput"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito",
             "content": {
               "application/json": {
                 "schema": {

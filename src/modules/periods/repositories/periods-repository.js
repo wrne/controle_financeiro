@@ -1,78 +1,44 @@
 import { db } from '../../../infra/db/database-connection.js'
-import { logError } from '../../../utils/logger.js';
-import { eq, and } from 'drizzle-orm';
-import { periods } from '../../../infra/db/schemas.js';
-import { applyUserFilter, insert, updateById } from '../../../infra/repositories/_base-repository.js';
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { periods } from '../../../infra/db/schemas.js'
+import { applyUserFilter, withUser } from '../../../infra/repositories/_base-repository.js'
+import { invoiceDates } from '../period-dates.js'
 
-export async function getAllPeriodsRepo({ account } = {}) {
+export const periodColumns = {
+	id: periods.id,
+	accountId: periods.accountId,
+	cashYear: periods.cashYear,
+	cashMonth: periods.cashMonth,
+	startDate: periods.startDate,
+	closingDate: periods.closingDate,
+	dueDate: periods.dueDate,
+	createdAt: periods.createdAt,
+	updatedAt: periods.updatedAt
+}
 
-	try {
-
-		const conditions = []
-		if (account) conditions.push(eq(periods.account, account))
-
-		const where = await applyUserFilter(periods, conditions.length ? and(...conditions) : null)
-		const result = await db.select().from(periods).where(where)
-		return result
-
-	} catch (error) {
-		logError(`Error listing periods: ${error.message}`, error);
-		throw error;
-	}
-
+export async function getAllPeriodsRepo({ accountId, year } = {}) {
+	const conditions = []
+	if (accountId) conditions.push(eq(periods.accountId, accountId))
+	if (year) conditions.push(eq(periods.cashYear, year))
+	return db.select(periodColumns).from(periods)
+		.where(await applyUserFilter(periods, conditions.length ? and(...conditions) : null))
+		.orderBy(desc(periods.cashYear), desc(periods.cashMonth), asc(periods.accountId))
 }
 
 export async function getPeriodByIdRepo(id) {
-
-	try {
-
-		const result = await db.select().from(periods).where(await applyUserFilter(periods, eq(periods.id, id)))
-		return result[0]
-
-	} catch (error) {
-		logError(`Error fetching period: ${error.message}`, error);
-		throw error;
-	}
-
+	const rows = await db.select(periodColumns).from(periods).where(await applyUserFilter(periods, eq(periods.id, id)))
+	return rows[0]
 }
 
-export async function createPeriodRepo({ description, account, initialDate, finalDate }) {
-
-	try {
-
-		const result = await insert(periods, { description, account, initialDate, finalDate })
-		return result[0]
-
-	} catch (error) {
-		logError(`Error creating period: ${error.message}`, error);
-		throw error;
-	}
-
-}
-
-export async function updatePeriodRepo(id, data) {
-
-	try {
-
-		return await updateById(periods, id, data)
-
-	} catch (error) {
-		logError(`Error updating period: ${error.message}`, error);
-		throw error;
-	}
-
-}
-
-export async function deletePeriodRepo(id) {
-
-	try {
-
-		const result = await db.delete(periods).where(await applyUserFilter(periods, eq(periods.id, id))).returning()
-		return result[0]
-
-	} catch (error) {
-		logError(`Error deleting period: ${error.message}`, error);
-		throw error;
-	}
-
+/**
+ * Fatura do cartão no mês de caixa (cria se ainda não existir, com as datas calculadas pelos dias da conta).
+ * @param {{ id: string, closingDay: number, dueDay: number }} account conta de cartão já conferida
+ */
+export async function ensurePeriodRepo(account, year, month, tx = db) {
+	const values = await withUser({ accountId: account.id, ...invoiceDates(account, year, month) })
+	await tx.insert(periods).values(values).onConflictDoNothing({ target: [periods.accountId, periods.cashYear, periods.cashMonth] })
+	const rows = await tx.select(periodColumns).from(periods).where(await applyUserFilter(periods, and(
+		eq(periods.accountId, account.id), eq(periods.cashYear, year), eq(periods.cashMonth, month)
+	)))
+	return rows[0]
 }

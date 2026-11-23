@@ -1,8 +1,15 @@
 import { getYearDataRepo } from '../../budget/repositories/budget-repository.js'
-import { computeResults } from '../results-calc.js'
+import { getYearActualsRepo, getClosedMonthsRepo } from '../../summary/repositories/actuals-repository.js'
+import { computeYearResults } from '../results-calc.js'
 
-/** Resultado orçado do ano (Entrega 1: só orçado). */
+/** Resultado do ano: mês fechado usa o realizado; mês aberto usa o orçado (os dois vêm em cada mês). */
 export async function getResults(year) {
-	const data = await getYearDataRepo(year)
-	return { year, source: 'BUDGET', ...computeResults(data) }
+	const [data, actualItems, closedMonths] = await Promise.all([
+		getYearDataRepo(year), getYearActualsRepo(year), getClosedMonthsRepo(year)
+	])
+	return {
+		year,
+		closedMonths,
+		...computeYearResults({ groups: data.groups, categories: data.categories, budgetItems: data.items, actualItems, closedMonths })
+	}
 }

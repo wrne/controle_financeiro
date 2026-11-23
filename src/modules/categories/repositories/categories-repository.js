@@ -51,7 +51,7 @@ export async function isCategoryInUseRepo(id) {
 		db.select({ id: budgetItems.id }).from(budgetItems)
 			.where(await applyUserFilter(budgetItems, eq(budgetItems.categoryId, id))).limit(1),
 		db.select({ id: transactions.id }).from(transactions)
-			.where(await applyUserFilter(transactions, eq(transactions.category, id))).limit(1)
+			.where(await applyUserFilter(transactions, eq(transactions.categoryId, id))).limit(1)
 	])
 	return budget.length > 0 || txs.length > 0
 }

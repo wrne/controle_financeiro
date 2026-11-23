@@ -56,3 +56,40 @@ test('Resultado: sem dados', () => {
 	assert.equal(months.every((m) => m.netResultCents === 0), true)
 	assert.equal(total.netResultCents, 0)
 })
+
+test('Resultado com realizado: mês fechado usa o realizado, mês aberto usa o orçado', async () => {
+	const { computeYearResults } = await import('./results-calc.js')
+	const budgetItems = [
+		{ categoryId: 'pagamento', month: 1, amountCents: 1000000 },
+		{ categoryId: 'mercado', month: 1, amountCents: 80000 },
+		{ categoryId: 'pagamento', month: 2, amountCents: 1000000 },
+		{ categoryId: 'mercado', month: 2, amountCents: 80000 }
+	]
+	const actualItems = [
+		{ categoryId: 'pagamento', month: 1, amountCents: 1100000 },
+		{ categoryId: 'mercado', month: 1, amountCents: 95000 },
+		{ categoryId: 'mercado', month: 1, amountCents: -5000 }, // estorno / reembolso abate
+		{ categoryId: 'mercado', month: 2, amountCents: 30000 } // parcial: mês 2 ainda aberto
+	]
+	const r = computeYearResults({ groups, categories, budgetItems, actualItems, closedMonths: [1] })
+
+	const [jan, feb] = r.months
+	assert.equal(jan.closed, true)
+	assert.equal(jan.source, 'ACTUAL')
+	assert.equal(jan.grossRevenueCents, 1100000)
+	assert.equal(jan.personalExpensesCents, 90000)
+	assert.equal(jan.netResultCents, 1010000)
+	assert.equal(jan.budget.netResultCents, 920000)
+
+	assert.equal(feb.closed, false)
+	assert.equal(feb.source, 'BUDGET')
+	assert.equal(feb.netResultCents, 920000)
+	assert.equal(feb.actual.personalExpensesCents, 30000)
+	assert.equal(feb.actual.netResultCents, -30000)
+
+	assert.equal(r.total.netResultCents, 1010000 + 920000)
+	assert.equal(r.total.grossRevenueCents, 2100000)
+	assert.equal(r.budgetTotal.netResultCents, 1840000)
+	assert.equal(r.actualTotal.personalExpensesCents, 120000)
+	assert.equal(r.months[11].source, 'BUDGET')
+})

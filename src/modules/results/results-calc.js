@@ -52,3 +52,43 @@ export function computeResults({ groups, categories, items }) {
 		total: finish(total)
 	}
 }
+
+const LINE_FIELDS = [
+	'grossRevenueCents', 'workExpensesCents', 'revenueBeforeInvestmentsCents', 'investmentsCents',
+	'netRevenueCents', 'personalExpensesCents', 'netResultCents'
+]
+
+function pickLine(row) {
+	return Object.fromEntries(LINE_FIELDS.map((f) => [f, row[f]]))
+}
+
+/**
+ * Resultado do ano com realizado: mês fechado usa o realizado; mês aberto usa o orçado.
+ * Cada mês traz também as duas versões (budget e actual) para a tela mostrar lado a lado.
+ * O total do ano soma os meses escolhidos (todas as linhas são somas, então somar meses dá o mesmo que recalcular).
+ * @param {{ groups: object[], categories: object[],
+ *   budgetItems: { categoryId: string, month: number, amountCents: number }[],
+ *   actualItems: { categoryId: string, month: number, amountCents: number }[],
+ *   closedMonths: number[] }} data
+ */
+export function computeYearResults({ groups, categories, budgetItems, actualItems, closedMonths }) {
+	const budget = computeResults({ groups, categories, items: budgetItems })
+	const actual = computeResults({ groups, categories, items: actualItems })
+	const closed = new Set(closedMonths)
+
+	const months = budget.months.map((b, i) => {
+		const a = actual.months[i]
+		const isClosed = closed.has(b.month)
+		return {
+			month: b.month,
+			closed: isClosed,
+			source: isClosed ? 'ACTUAL' : 'BUDGET',
+			...pickLine(isClosed ? a : b),
+			budget: pickLine(b),
+			actual: pickLine(a)
+		}
+	})
+
+	const total = Object.fromEntries(LINE_FIELDS.map((f) => [f, months.reduce((acc, m) => acc + m[f], 0)]))
+	return { months, total, budgetTotal: budget.total, actualTotal: actual.total }
+}

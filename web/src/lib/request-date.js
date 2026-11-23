@@ -1,6 +1,6 @@
 import 'server-only'
 import { connection } from 'next/server'
-import { currentYearMonth } from './dates.js'
+import { currentYearMonth, todayIso } from './dates.js'
 
 /**
  * Mês atual (São Paulo) calculado na hora da requisição. Com cacheComponents, ler o relógio sem antes
@@ -9,4 +9,10 @@ import { currentYearMonth } from './dates.js'
 export async function currentYearMonthAtRequest() {
 	await connection()
 	return currentYearMonth()
+}
+
+/** Hoje (YYYY-MM-DD, São Paulo), calculado na hora da requisição. */
+export async function todayAtRequest() {
+	await connection()
+	return todayIso()
 }

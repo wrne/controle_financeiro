@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { getSessionUser } from '@/lib/session'
 import { NavLinks } from '@/components/nav-links'
+import { SettingsMenu } from '@/components/settings-menu'
 import { logout } from './actions'
 
 // Layout das telas autenticadas. O proxy já mandou quem não tem sessão para o login.
@@ -26,6 +27,7 @@ async function UserMenu() {
 	const user = await getSessionUser()
 	return (
 		<div className="flex items-center gap-3 text-sm">
+			<SettingsMenu />
 			<span className="text-muted">{user?.login}</span>
 			<form action={logout}>
 				<button type="submit" className="rounded-md border border-line px-3 py-1 hover:bg-background">Sair</button>

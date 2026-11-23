@@ -29,3 +29,24 @@ export function parseMonth(value) {
 	const month = Number(value)
 	return Number.isInteger(month) && month >= 1 && month <= 12 ? month : null
 }
+
+/**
+ * Data de hoje em São Paulo, no formato YYYY-MM-DD.
+ * @param {Date} [now]
+ */
+export function todayIso(now = new Date()) {
+	return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** Mês vizinho: shiftMonth(2026, 12, 1) → { year: 2027, month: 1 }. */
+export function shiftMonth(year, month, delta) {
+	const index = year * 12 + (month - 1) + delta
+	return { year: Math.floor(index / 12), month: (index % 12) + 1 }
+}
+
+/** "2026-11-05" → "05/11/2026" (sem passar por Date, para não depender de fuso). */
+export function formatDateBR(iso) {
+	if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return ''
+	const [y, m, d] = iso.split('-')
+	return `${d}/${m}/${y}`
+}

@@ -4,7 +4,8 @@ import {
 	getTransaction,
 	createTransaction,
 	updateTransaction,
-	deleteTransaction
+	deleteTransaction,
+	categorizeTransactions
 } from "../services/transactions-services.js"
 
 export async function getAllTransactionsController(req, res) {
@@ -81,6 +82,22 @@ export async function deleteTransactionController(req, res) {
 
 	} catch (error) {
 		res.error(400, error, 'Failure on deleting transaction')
+	}
+
+}
+
+
+export async function categorizeTransactionsController(req, res) {
+
+	try {
+		const result = await categorizeTransactions(req.body)
+		logInfo(`transactions categorized successful`)
+
+		res.success(result, 'transactions categorized successful.')
+
+
+	} catch (error) {
+		res.error(400, error, 'Failure on categorizing transactions')
 	}
 
 }

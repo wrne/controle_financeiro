@@ -81,3 +81,11 @@ test('setCellNote: grava e remove comentário sem mexer nos totais', () => {
 	assert.equal(setCellNote(g2, 'luz', 3, '').groups[1].categories[1].notes[2], null)
 	assert.equal(setCellNote(g2, 'luz', 3, null).groups[1].categories[1].notes[2], null)
 })
+
+test('friendlyError: mensagens da Entrega 2a', () => {
+	assert.match(friendlyError({ message: 'Validation failed - body.closingDay: card accounts need different closingDay and dueDay; checking accounts have none' }), /diferentes/)
+	assert.match(friendlyError({ message: 'reimbursements exceed the expense amount' }), /passa do valor/)
+	assert.match(friendlyError({ message: 'month has 3 uncategorized transaction(s)' }), /sem categoria/)
+	assert.match(friendlyError({ message: 'card transactions come from the invoice import' }), /importação da fatura/)
+	assert.match(friendlyError({ message: 'account has transactions; archive it instead' }), /Arquive/)
+})

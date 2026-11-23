@@ -16,16 +16,6 @@ export const isoDate = z.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, 'must be in YYYY-MM-DD format')
 	.refine(isValidIsoDate, 'invalid date')
 
-/**
- * Valor monetário em Reais. Aceita número ou texto ("10.5", "10,50") e normaliza para "10.50".
- * Até 8 dígitos inteiros e 2 decimais (compatível com numeric(10,2)).
- * Na Entrega 1 este schema passa a trabalhar com centavos inteiros.
- */
-export const money = z.union([z.string(), z.number()])
-	.transform((v) => String(v).trim().replace(',', '.'))
-	.refine((v) => /^-?\d{1,8}(\.\d{1,2})?$/.test(v), 'invalid amount (max 8 digits and 2 decimals)')
-	.transform((v) => Number(v).toFixed(2))
-
 /** Maior valor aceito em centavos (R$ 99.999.999.999,99), o mesmo limite do front. */
 export const MAX_CENTS = 9_999_999_999_999
 

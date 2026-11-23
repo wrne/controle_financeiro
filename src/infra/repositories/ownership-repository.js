@@ -4,17 +4,18 @@ import { AppError } from '../../utils/app-error.js'
 
 /**
  * Garante que conta, categoria e período informados existem E pertencem ao usuário logado,
- * e que o período pertence à conta informada (quando o período está vinculado a uma conta).
+ * e que o período (fatura) pertence à conta informada.
  * A mensagem é a mesma para "não existe" e "é de outro usuário", para não revelar ids alheios.
  * @param {{account?: string|null, category?: string|null, period?: string|null, group?: string|null}} refs
- * @returns {Promise<{ category?: object, group?: object }>} os registros de categoria e grupo encontrados
+ * @returns {Promise<{ account?: object, category?: object, group?: object, period?: object }>} os registros encontrados
  */
 export async function assertReferences({ account, category, period, group }) {
 
 	const found = {}
 
 	if (account) {
-		if (!(await findById(accounts, account))) throw new AppError(400, 'account not found')
+		found.account = await findById(accounts, account)
+		if (!found.account) throw new AppError(400, 'account not found')
 	}
 
 	if (category) {
@@ -28,10 +29,10 @@ export async function assertReferences({ account, category, period, group }) {
 	}
 
 	if (period) {
-		const periodRow = await findById(periods, period)
-		if (!periodRow) throw new AppError(400, 'period not found')
+		found.period = await findById(periods, period)
+		if (!found.period) throw new AppError(400, 'period not found')
 
-		if (account && periodRow.account && periodRow.account !== account) {
+		if (account && found.period.accountId !== account) {
 			throw new AppError(400, 'period does not belong to the given account')
 		}
 	}

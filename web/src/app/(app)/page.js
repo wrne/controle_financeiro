@@ -23,15 +23,16 @@ export default function HomePage() {
 async function MonthSummary() {
 	const groups = await api('/category-groups')
 	const { year, month } = await currentYearMonthAtRequest()
-	const result = await api(`/results/${year}`)
+	const [result, summary] = await Promise.all([api(`/results/${year}`), api(`/summary/${year}/${month}`)])
 	const m = result.months[month - 1]
+	const { expense } = summary.totals
 	const categoriesCount = groups.reduce((n, g) => n + g.categories.length, 0)
 
 	return (
 		<div className="grid gap-4 md:grid-cols-[1fr_16rem]">
 			<section className="rounded-xl border border-line bg-surface p-5">
 				<div className="mb-3 flex items-baseline justify-between">
-					<h2 className="font-medium">Resultado orçado de <span className="capitalize">{MONTH_LONG[month - 1]}</span> de {year}</h2>
+					<h2 className="font-medium">Resultado {m.closed ? 'realizado' : 'orçado'} de <span className="capitalize">{MONTH_LONG[month - 1]}</span> de {year}</h2>
 					<Link href={`/resultado?ano=${year}`} className="text-sm text-muted underline">Ver o ano</Link>
 				</div>
 				<dl className="flex flex-col gap-1.5 text-sm">
@@ -47,6 +48,19 @@ async function MonthSummary() {
 				</dl>
 			</section>
 			<nav className="flex flex-col gap-2 text-sm">
+				<Link href={`/acompanhamento?ano=${year}&mes=${month}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
+					<span className="block font-medium">Acompanhamento do mês</span>
+					<span className="block text-muted">Gasto {formatBRL(expense.actualCents)} de {formatBRL(expense.budgetCents)}</span>
+					{expense.remainingCents >= 0
+						? <span className="block">Ainda pode gastar {formatBRL(expense.remainingCents)}</span>
+						: <span className="block text-red-600 dark:text-red-400">Extrapolou {formatBRL(-expense.remainingCents)}</span>}
+				</Link>
+				<Link href={`/lancamentos?ano=${year}&mes=${month}${summary.pending.count ? '&filtro=pendentes' : ''}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
+					<span className="block font-medium">Lançamentos</span>
+					<span className={summary.pending.count ? 'text-amber-700 dark:text-amber-400' : 'text-muted'}>
+						{summary.pending.count ? `${summary.pending.count} sem categoria` : 'Nenhum pendente'}
+					</span>
+				</Link>
 				<Link href={`/orcamento?ano=${year}&mes=${month}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
 					<span className="block font-medium">Orçamento do mês</span>
 					<span className="text-muted">Editar os valores de {MONTH_LONG[month - 1]}</span>

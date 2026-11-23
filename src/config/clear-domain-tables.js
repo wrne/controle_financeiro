@@ -4,6 +4,7 @@ import pg from 'pg'
 const { Pool } = pg
 
 const tablesToClear = [
+  'closed_months',
   'budget_notes',
   'budget_items',
   'transactions',

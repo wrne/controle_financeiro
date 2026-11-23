@@ -6,7 +6,6 @@ import {
   integer,
   smallint,
   bigint,
-  numeric,
   date,
   timestamp,
   index,
@@ -39,16 +38,24 @@ export const users = pgTable('Users', {
 
 /**
  * ACCOUNTS
+ * type: 1 = conta corrente, 2 = cartão de crédito. Cartão tem dia de fechamento e de vencimento
+ * (fixos no mês; em mês mais curto vale o último dia). Conta corrente não tem esses dias.
  */
 export const accounts = pgTable('accounts', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  name: varchar('name', { length: 40 }),
-  type: integer('type'),
+  name: varchar('name', { length: 40 }).notNull(),
+  type: integer('type').notNull(),
+  closingDay: smallint('closing_day'),
+  dueDay: smallint('due_day'),
+  archivedAt: timestamp('archived_at'),
 
   ...timestamps
 }, (table) => ({
-  idIdx: index('accounts_id_idx').on(table.id)
+  idIdx: index('accounts_id_idx').on(table.id),
+  userIdx: index('accounts_user_idx').on(table.userId),
+  typeCk: check('accounts_type_ck', sql`${table.type} in (1, 2)`),
+  daysCk: check('accounts_days_ck', sql`(${table.type} = 1 and ${table.closingDay} is null and ${table.dueDay} is null) or (${table.type} = 2 and ${table.closingDay} between 1 and 31 and ${table.dueDay} between 1 and 31 and ${table.closingDay} <> ${table.dueDay})`)
 }))
 
 /**
@@ -91,22 +98,27 @@ export const categories = pgTable('categories', {
 }))
 
 /**
- * PERIODS
+ * PERIODS (faturas do cartão)
+ * Uma por conta e mês de caixa. O mês de caixa é o do vencimento: a fatura inteira (parcelas inclusive)
+ * pesa nesse mês. As datas são calculadas a partir dos dias da conta quando a fatura é criada e ficam
+ * gravadas (mudar os dias da conta não altera faturas já existentes).
  */
 export const periods = pgTable('periods', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  description: varchar('description', { length: 40 }),
-
-  account: uuid('account').references(() => accounts.id),
-
-  initialDate: date('initial_date').notNull(),
-  finalDate: date('final_date'),
+  accountId: uuid('account_id').notNull().references(() => accounts.id),
+  cashYear: smallint('cash_year').notNull(),
+  cashMonth: smallint('cash_month').notNull(),
+  startDate: date('start_date').notNull(),
+  closingDate: date('closing_date').notNull(),
+  dueDate: date('due_date').notNull(),
 
   ...timestamps
 }, (table) => ({
-  uniqueAccountPeriod: uniqueIndex('periods_account_initial_date_uq')
-    .on(table.account, table.initialDate)
+  accountCashMonthUq: uniqueIndex('periods_account_cash_month_uq').on(table.accountId, table.cashYear, table.cashMonth),
+  userIdx: index('periods_user_idx').on(table.userId),
+  cashMonthCk: check('periods_cash_month_ck', sql`${table.cashMonth} between 1 and 12`),
+  datesCk: check('periods_dates_ck', sql`${table.startDate} <= ${table.closingDate} and ${table.closingDate} <= ${table.dueDate}`)
 }))
 
 /**
@@ -153,32 +165,63 @@ export const budgetNotes = pgTable('budget_notes', {
 }))
 
 /**
- * TRANSACTIONS
+ * TRANSACTIONS (realizado)
+ * amount_cents tem sinal em relação à categoria: positivo aumenta o realizado (gasto numa despesa, entrada
+ * numa receita) e negativo abate (estorno, crédito, reembolso). Nunca zero.
+ * cash_year/cash_month: mês em que o lançamento pesa (regime de caixa). Conta corrente: mês da data.
+ * Cartão: mês de caixa da fatura (period_id), qualquer que seja a data da compra.
+ * Sem categoria = pendente de classificação. Ignorada (ignored_at) = fica visível, mas fora de todos os totais.
+ * reimburses_id: este lançamento é reembolso (parcial ou total) daquela despesa e abate a mesma categoria.
  */
 export const transactions = pgTable('transactions', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
+  accountId: uuid('account_id').notNull().references(() => accounts.id),
+  periodId: uuid('period_id').references(() => periods.id),
 
   date: date('date').notNull(),
+  description: varchar('description', { length: 200 }).notNull(),
+  amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+  cashYear: smallint('cash_year').notNull(),
+  cashMonth: smallint('cash_month').notNull(),
 
-  amount: numeric('amount', { precision: 10, scale: 2 })
-    .default('0')
-    .notNull(),
-
-  account: uuid('account')
-    .notNull()
-    .references(() => accounts.id),
-
-  category: uuid('category')
-    .notNull()
-    .references(() => categories.id),
-
-  period: uuid('period')
-    .notNull()
-    .references(() => periods.id),
+  categoryId: uuid('category_id').references(() => categories.id),
+  installmentNumber: smallint('installment_number'),
+  installmentTotal: smallint('installment_total'),
+  cardLast4: varchar('card_last4', { length: 4 }),
+  note: varchar('note', { length: 500 }),
+  ignoredAt: timestamp('ignored_at'),
+  reimbursesId: uuid('reimburses_id').references(() => transactions.id),
+  source: varchar('source', { length: 10 }).notNull().default('MANUAL'),
 
   ...timestamps
 }, (table) => ({
-  compositeIdx: index('transactions_account_period_category_idx')
-    .on(table.account, table.period, table.category)
+  userCashMonthIdx: index('transactions_user_cash_month_idx').on(table.userId, table.cashYear, table.cashMonth),
+  accountIdx: index('transactions_account_idx').on(table.accountId),
+  periodIdx: index('transactions_period_idx').on(table.periodId),
+  categoryIdx: index('transactions_category_idx').on(table.categoryId),
+  reimbursesIdx: index('transactions_reimburses_idx').on(table.reimbursesId),
+  amountCk: check('transactions_amount_ck', sql`${table.amountCents} <> 0`),
+  cashMonthCk: check('transactions_cash_month_ck', sql`${table.cashMonth} between 1 and 12`),
+  cashYearCk: check('transactions_cash_year_ck', sql`${table.cashYear} between 2000 and 2100`),
+  installmentCk: check('transactions_installment_ck', sql`(${table.installmentNumber} is null and ${table.installmentTotal} is null) or (${table.installmentNumber} between 1 and ${table.installmentTotal})`),
+  sourceCk: check('transactions_source_ck', sql`${table.source} in ('MANUAL', 'IMPORT')`),
+  noteCk: check('transactions_note_ck', sql`${table.note} is null or length(trim(${table.note})) > 0`),
+  notSelfCk: check('transactions_reimburses_self_ck', sql`${table.reimbursesId} is null or ${table.reimbursesId} <> ${table.id}`)
+}))
+
+/**
+ * CLOSED MONTHS
+ * Mês fechado: o Resultado passa a usar o realizado. Mês aberto usa o orçado (e mostra o realizado ao lado).
+ */
+export const closedMonths = pgTable('closed_months', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  year: smallint('year').notNull(),
+  month: smallint('month').notNull(),
+
+  ...timestamps
+}, (table) => ({
+  userYearMonthUq: uniqueIndex('closed_months_user_year_month_uq').on(table.userId, table.year, table.month),
+  monthCk: check('closed_months_month_ck', sql`${table.month} between 1 and 12`)
 }))
