@@ -19,7 +19,11 @@ if (process.env.TRUST_PROXY) {
 	app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 }
 
-app.use(helmet());
+// Sem "upgrade-insecure-requests": com a API em http (local), o navegador tentaria buscar o CSS/JS do Swagger
+// (/docs) por https e a página ficaria em branco. O resto da política padrão do helmet continua.
+app.use(helmet({
+	contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } }
+}));
 app.use(responseFormatter);
 
 // CORS: só é necessário se um navegador chamar a API diretamente (ex.: Next.js no cliente).

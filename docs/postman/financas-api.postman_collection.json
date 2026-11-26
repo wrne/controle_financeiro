@@ -1,0 +1,1737 @@
+{
+  "info": {
+    "_postman_id": "c19b8022-5527-574b-ba7e-31eb1e43c0bb",
+    "name": "Meu Controle Financeiro - API",
+    "description": "Collection da API REST (backend Node). Comece por Público → Login: o token (1h) é gravado em {{token}} e vai como Bearer em todas as outras.\n\nVariáveis da collection: baseUrl (padrão http://localhost:3001), login e password (preencha; não versione), year e month, e os ids preenchidos pelas criações (accountId, cardAccountId, groupId, categoryId, transactionId, periodId, importId, ruleId).\n\nRespostas: { status, message, data, error }. Valores em centavos (inteiros, sufixo Cents). Documentação completa em {{baseUrl}}/docs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Público",
+      "description": "Rotas sem token.",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "description": "Devolve o JWT (1h). O script de teste grava em {{token}}. Limite: 10 falhas por IP a cada 15 min. Preencha as variáveis login e password da collection (não versione a senha).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{login}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.token) pm.collectionVariables.set('token', json.data.token);"
+                ]
+              }
+            }
+          ],
+          "id": "ae583d87-a700-589f-ac80-9d463a868637"
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "API no ar.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "id": "b42c30ed-e09e-5fb5-b202-bc714654687a"
+        }
+      ]
+    },
+    {
+      "name": "Usuários",
+      "description": "Só admin.",
+      "item": [
+        {
+          "name": "Criar usuário (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/newUser",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "newUser"
+              ]
+            },
+            "description": "Só para role admin. Senha com 8+ caracteres.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"novo.usuario\",\n  \"name\": \"Novo Usuário\",\n  \"password\": \"troque-esta-senha\",\n  \"role\": \"user\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "868afa7c-2e65-5c13-a55b-3e391a85891b"
+        }
+      ]
+    },
+    {
+      "name": "Contas",
+      "description": "Conta corrente (type 1) e cartão (type 2, com dia de fechamento e vencimento diferentes). O tipo não muda depois.",
+      "item": [
+        {
+          "name": "Listar contas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/accounts?includeArchived=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ],
+              "query": [
+                {
+                  "key": "includeArchived",
+                  "value": "false",
+                  "disabled": false,
+                  "description": "true inclui arquivadas"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "id": "b4527da2-3175-553a-86c5-b32683088fb3"
+        },
+        {
+          "name": "Criar conta corrente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ]
+            },
+            "description": "Grava {{accountId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Conta teste\",\n  \"type\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('accountId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "f0083a8b-17b2-5a0a-88e2-6d836e85388d"
+        },
+        {
+          "name": "Criar cartão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ]
+            },
+            "description": "Grava {{cardAccountId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cartão teste\",\n  \"type\": 2,\n  \"closingDay\": 7,\n  \"dueDay\": 15\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('cardAccountId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "b2f384dc-51e8-56fc-b9f6-be16aab38d66"
+        },
+        {
+          "name": "Consultar conta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "2e39090c-4f1a-539f-a101-dcd6eef0242b"
+        },
+        {
+          "name": "Atualizar conta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": "Envie só os campos a alterar (name, closingDay, dueDay, archived).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Conta teste renomeada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "62cabee1-47e4-5b83-87b8-540998c7cb9f"
+        },
+        {
+          "name": "Arquivar conta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": "Conta em uso não se exclui: arquive.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "10ca4be3-dd77-5cbb-b3a1-7026f1271b43"
+        },
+        {
+          "name": "Excluir conta",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": "409 se tiver lançamentos."
+          },
+          "id": "4dc34a86-e773-52a6-8126-87532097e2d8"
+        }
+      ]
+    },
+    {
+      "name": "Grupos de categorias",
+      "description": "kind RECEITA (sem resultClass) ou DESPESA (resultClass TRABALHO, BASICO ou INVESTIMENTO).",
+      "item": [
+        {
+          "name": "Listar grupos (com categorias)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/category-groups?includeArchived=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "category-groups"
+              ],
+              "query": [
+                {
+                  "key": "includeArchived",
+                  "value": "true",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": ""
+          },
+          "id": "803587d0-d579-5468-add4-85d82232d609"
+        },
+        {
+          "name": "Criar grupo de despesa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/category-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "category-groups"
+              ]
+            },
+            "description": "Grava {{groupId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Grupo teste\",\n  \"kind\": \"DESPESA\",\n  \"resultClass\": \"BASICO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('groupId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "b690dfe5-4dd8-533c-8871-d7cd415858e1"
+        },
+        {
+          "name": "Consultar grupo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/category-groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "category-groups",
+                "{{groupId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "341ecf2e-011d-58f9-8ac7-ddf4140941bf"
+        },
+        {
+          "name": "Atualizar grupo",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/category-groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "category-groups",
+                "{{groupId}}"
+              ]
+            },
+            "description": "name, resultClass, sortOrder, archived.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sortOrder\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "f8615df3-b6ed-5697-b290-9fcb51ae78ae"
+        },
+        {
+          "name": "Excluir grupo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/category-groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "category-groups",
+                "{{groupId}}"
+              ]
+            },
+            "description": "409 se tiver categorias."
+          },
+          "id": "12c7387e-336b-5724-931b-1cb5d65354a1"
+        }
+      ]
+    },
+    {
+      "name": "Categorias",
+      "description": "A identidade é o id (\"Outros\" existe em mais de um grupo).",
+      "item": [
+        {
+          "name": "Listar categorias",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories?includeArchived=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "groupId",
+                  "value": "{{groupId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "includeArchived",
+                  "value": "false",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": ""
+          },
+          "id": "988f1ce0-f668-5b32-9e3a-5f230481073f"
+        },
+        {
+          "name": "Criar categoria",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "description": "Grava {{categoryId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"name\": \"Categoria teste\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('categoryId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "1a4220c9-1120-5363-91c1-41c24f7e8ded"
+        },
+        {
+          "name": "Consultar categoria",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "0f6cd897-5f16-55b0-95b9-c0e7c375452f"
+        },
+        {
+          "name": "Atualizar categoria",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "groupId (mover), name, sortOrder, archived.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Categoria teste 2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "3347c6e6-2573-55e7-8025-eb2bee0687f2"
+        },
+        {
+          "name": "Arquivar categoria",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "Categoria em uso não se exclui: arquive.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "a74374f5-7b42-5657-b9d0-5b958e78b8bf"
+        },
+        {
+          "name": "Excluir categoria",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "409 se tiver orçado ou lançamentos."
+          },
+          "id": "8ada03ed-5a7b-5862-b457-1afdc488ec2c"
+        }
+      ]
+    },
+    {
+      "name": "Orçamento",
+      "description": "Grade anual (categoria × 12 meses), valores em centavos.",
+      "item": [
+        {
+          "name": "Grade do ano",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/budget/{{year}}?includeArchived=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budget",
+                "{{year}}"
+              ],
+              "query": [
+                {
+                  "key": "includeArchived",
+                  "value": "false",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": ""
+          },
+          "id": "867a7b62-05a9-560e-8c34-2e0b9b04a509"
+        },
+        {
+          "name": "Gravar valor do mês",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/budget/{{year}}/{{month}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budget",
+                "{{year}}",
+                "{{month}}",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "amountCents: null remove o valor.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountCents\": 123456\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "dd1a8c4d-f087-5685-8c85-b4859c0903a9"
+        },
+        {
+          "name": "Comentário da célula",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/budget/{{year}}/{{month}}/categories/{{categoryId}}/note",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budget",
+                "{{year}}",
+                "{{month}}",
+                "categories",
+                "{{categoryId}}",
+                "note"
+              ]
+            },
+            "description": "Até 500 caracteres; vazio remove.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Comentário de teste\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "7a9d4a80-0588-5ca2-b4ae-b9c70fcfe149"
+        },
+        {
+          "name": "Replicar para os meses seguintes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/budget/{{year}}/replicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budget",
+                "{{year}}",
+                "replicate"
+              ]
+            },
+            "description": "Copia o valor de fromMonth para os meses seguintes do ano (comentários não).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"fromMonth\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "29408d81-c908-56fd-8487-1b6ebd383512"
+        }
+      ]
+    },
+    {
+      "name": "Lançamentos",
+      "description": "Valor com sinal relativo à categoria (positivo soma ao realizado, negativo abate). Mês de caixa: corrente pela data; cartão pela fatura.",
+      "item": [
+        {
+          "name": "Listar lançamentos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/transactions?year={{year}}&month={{month}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "{{year}}",
+                  "disabled": false,
+                  "description": "Ano de caixa"
+                },
+                {
+                  "key": "month",
+                  "value": "{{month}}",
+                  "disabled": false,
+                  "description": "Mês de caixa (exige year)"
+                },
+                {
+                  "key": "accountId",
+                  "value": "{{accountId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "periodId",
+                  "value": "{{periodId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "pending",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "Sem categoria"
+                },
+                {
+                  "key": "ignored",
+                  "value": "false",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "auto",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "Classificados sozinhos, não confirmados"
+                },
+                {
+                  "key": "limit",
+                  "value": "500",
+                  "disabled": true,
+                  "description": "Máximo 1000"
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Pendentes trazem \"suggestion\" (histórico/regras)."
+          },
+          "id": "597c3995-34f4-5d17-b08c-a601561abea2"
+        },
+        {
+          "name": "Criar lançamento manual",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "Só em conta corrente. Grava {{transactionId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-11-20\",\n  \"description\": \"Lançamento de teste\",\n  \"amountCents\": 5000,\n  \"accountId\": \"{{accountId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"note\": \"opcional\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('transactionId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "7f0c269c-4262-5adf-ad0b-c037d68236d0"
+        },
+        {
+          "name": "Criar reembolso",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "Valor negativo, ligado à despesa (já categorizada); herda a categoria. Abate no mês em que entra.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-11-25\",\n  \"description\": \"Reembolso de teste\",\n  \"amountCents\": -2000,\n  \"accountId\": \"{{accountId}}\",\n  \"reimbursesId\": \"{{transactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "b8cbb086-e4e4-5b6c-b911-ffcb06c65d32"
+        },
+        {
+          "name": "Consultar lançamento",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "bab0e879-433d-5932-8b9e-0f42a38d5543"
+        },
+        {
+          "name": "Atualizar lançamento",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Importado só muda categoryId, note e ignored. categoryId null = pendente. Escolher a categoria grava categorySource MANUAL (confirma um automático).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"note\": \"Observação\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "b7696c7f-56c4-5070-9190-6b7d222dd99a"
+        },
+        {
+          "name": "Ignorar lançamento",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Fica visível, fora de todos os totais.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ignored\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "fb072ffc-962c-59d8-bd5f-3a99b81ae177"
+        },
+        {
+          "name": "Categorizar vários",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/categorize",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "categorize"
+              ]
+            },
+            "description": "Até 500 ids; os reembolsos ligados acompanham. categoryId null volta para pendente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{transactionId}}\"\n  ],\n  \"categoryId\": \"{{categoryId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "8cea3525-6511-57c6-a60c-1fc3165473d0"
+        },
+        {
+          "name": "Classificar pelo histórico",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/auto-categorize",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "auto-categorize"
+              ]
+            },
+            "description": "Aplica só as decisões AUTO nos pendentes do mês (ou do ano, sem month).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026,\n  \"month\": 11\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "4b2893f0-8d2d-5c9d-80f2-765a82ab4220"
+        },
+        {
+          "name": "Excluir lançamento",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Só manual; despesa com reembolso dá 409."
+          },
+          "id": "4a37e2df-9c06-5e3b-9487-6e399de6aca9"
+        }
+      ]
+    },
+    {
+      "name": "Faturas e importação",
+      "description": "Fatura (period) = conta + mês de caixa (mês do vencimento). Criada pela importação.",
+      "item": [
+        {
+          "name": "Listar faturas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/periods?year={{year}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periods"
+              ],
+              "query": [
+                {
+                  "key": "accountId",
+                  "value": "{{cardAccountId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "year",
+                  "value": "{{year}}",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Com totalCents, transactionCount, pendingCount e importCount."
+          },
+          "id": "6d7a2b37-1e00-59a9-accb-eff4c279ef2c"
+        },
+        {
+          "name": "Consultar fatura",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/periods/{{periodId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periods",
+                "{{periodId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "39d2f8a4-dddd-57e1-a9d0-4d9851823c48"
+        },
+        {
+          "name": "Prévia da importação (não grava)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/imports/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "imports",
+                "preview"
+              ]
+            },
+            "description": "multipart/form-data: file + accountId. Conferência do total, linhas novas/duplicadas/sumidas e previsão da classificação.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Fatura do Itaú (.xlsx, até 2 MB). Selecione o arquivo no Postman."
+                },
+                {
+                  "key": "accountId",
+                  "value": "{{cardAccountId}}",
+                  "type": "text",
+                  "description": "Conta de cartão"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.periodId) pm.collectionVariables.set('periodId', json.data.periodId);"
+                ]
+              }
+            }
+          ],
+          "id": "6e42c9bf-ee46-5a4b-8a46-53b7ea4de85a"
+        },
+        {
+          "name": "Importar fatura",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/imports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "imports"
+              ]
+            },
+            "description": "Idempotente (hash por linha). removeMissing=true apaga os importados desta fatura que saíram do arquivo. Grava {{importId}}.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Fatura do Itaú (.xlsx, até 2 MB). Selecione o arquivo no Postman."
+                },
+                {
+                  "key": "accountId",
+                  "value": "{{cardAccountId}}",
+                  "type": "text",
+                  "description": "Conta de cartão"
+                },
+                {
+                  "key": "removeMissing",
+                  "value": "false",
+                  "type": "text",
+                  "description": "true remove as linhas que sumiram"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.batch && json.data.batch.id) pm.collectionVariables.set('importId', json.data.batch && json.data.batch.id);"
+                ]
+              }
+            }
+          ],
+          "id": "e1cd9777-176e-5c71-9ac2-d9cce6af6caf"
+        },
+        {
+          "name": "Listar importações",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/imports?year={{year}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "imports"
+              ],
+              "query": [
+                {
+                  "key": "accountId",
+                  "value": "{{cardAccountId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "periodId",
+                  "value": "{{periodId}}",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "year",
+                  "value": "{{year}}",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": ""
+          },
+          "id": "6cd959ed-78f5-5fc5-bff9-7e3bc604bbdc"
+        },
+        {
+          "name": "Consultar importação",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/imports/{{importId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "imports",
+                "{{importId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "284c91a0-b2db-50b6-b57a-15f4ab324ec0"
+        },
+        {
+          "name": "Desfazer importação",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/imports/{{importId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "imports",
+                "{{importId}}"
+              ]
+            },
+            "description": "Só a mais recente da fatura; mês fechado ou reembolso ligado dá 409."
+          },
+          "id": "5748bfc0-40ea-53a4-9d9f-263d2028aa5a"
+        }
+      ]
+    },
+    {
+      "name": "Regras de classificação",
+      "description": "EXACT (descrição normalizada inteira) ou PREFIX; mode AUTO classifica, SUGGEST só sugere.",
+      "item": [
+        {
+          "name": "Listar regras",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categorization-rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization-rules"
+              ]
+            },
+            "description": "Com matchCount (lançamentos que a regra pega hoje)."
+          },
+          "id": "8eeedf57-d3a4-5580-a8ce-c9449504f15e"
+        },
+        {
+          "name": "Criar regra por prefixo (sugere)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categorization-rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization-rules"
+              ]
+            },
+            "description": "Grava {{ruleId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matchType\": \"PREFIX\",\n  \"pattern\": \"ifd*\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"mode\": \"SUGGEST\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('ruleId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "f1ad5755-cf82-5b51-9407-3e59a07d3705"
+        },
+        {
+          "name": "Criar regra exata (classifica)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categorization-rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization-rules"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matchType\": \"EXACT\",\n  \"pattern\": \"cafe violeta\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"mode\": \"AUTO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "48d5d569-3797-52e1-a5cb-559ddde871fc"
+        },
+        {
+          "name": "Atualizar regra",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/categorization-rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization-rules",
+                "{{ruleId}}"
+              ]
+            },
+            "description": "Envie só os campos a alterar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"AUTO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "71806063-15f5-54ae-853c-c86ca62331a3"
+        },
+        {
+          "name": "Excluir regra",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categorization-rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization-rules",
+                "{{ruleId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "f3041810-dbcf-5cc6-9759-231b00500baa"
+        }
+      ]
+    },
+    {
+      "name": "Acompanhamento e Resultado",
+      "description": "Comparativos por mês de caixa.",
+      "item": [
+        {
+          "name": "Resumo do mês (orçado × realizado)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/summary/{{year}}/{{month}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "summary",
+                "{{year}}",
+                "{{month}}"
+              ]
+            },
+            "description": "Por categoria e grupo, com saldo e pendentes."
+          },
+          "id": "760f77f9-b15b-5b4d-bb5e-97d9b5c47ce4"
+        },
+        {
+          "name": "Resultado do ano",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/results/{{year}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "results",
+                "{{year}}"
+              ]
+            },
+            "description": "Mês fechado usa o realizado; aberto usa o orçado (cada mês traz budget e actual)."
+          },
+          "id": "7f4758db-ddb5-51f4-a7e6-a649d7c47d82"
+        },
+        {
+          "name": "Meses do ano",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/months/{{year}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "months",
+                "{{year}}"
+              ]
+            },
+            "description": "closed, pendingCount e autoCount por mês."
+          },
+          "id": "98379244-e9ba-521e-ab26-2362f539dae0"
+        },
+        {
+          "name": "Fechar mês",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/months/{{year}}/{{month}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "months",
+                "{{year}}",
+                "{{month}}"
+              ]
+            },
+            "description": "409 se houver pendentes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"closed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "a8642916-aa40-58e9-ae54-8799c176bb4e"
+        },
+        {
+          "name": "Reabrir mês",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/months/{{year}}/{{month}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "months",
+                "{{year}}",
+                "{{month}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"closed\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "c9451703-67f9-5e28-8c2a-e26baee92709"
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001"
+    },
+    {
+      "key": "login",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "year",
+      "value": "2026"
+    },
+    {
+      "key": "month",
+      "value": "11"
+    },
+    {
+      "key": "accountId",
+      "value": ""
+    },
+    {
+      "key": "cardAccountId",
+      "value": ""
+    },
+    {
+      "key": "groupId",
+      "value": ""
+    },
+    {
+      "key": "categoryId",
+      "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": ""
+    },
+    {
+      "key": "periodId",
+      "value": ""
+    },
+    {
+      "key": "importId",
+      "value": ""
+    },
+    {
+      "key": "ruleId",
+      "value": ""
+    }
+  ]
+}

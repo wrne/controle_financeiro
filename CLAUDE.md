@@ -37,6 +37,8 @@ Multiusuário só para separar os dados de cada login (uso pessoal e familiar). 
 - Variáveis de ambiente (ver `.env.example`): `DATABASE_URL`, `SEGREDO_JWT`, `PORT`, `LOG_PATH`; opcionais `CORS_ORIGINS` e `TRUST_PROXY`. O `server.js` falha na partida se faltar `DATABASE_URL` ou `SEGREDO_JWT`.
 - Testes: `npm test` na raiz (`node --test`, arquivos `src/**/*.test.js`) e em `web/`. Ao criar lógica de negócio nova (importador, normalização, relatórios), criar testes junto, de preferência como função pura (ex.: `budget-grid.js`, `results-calc.js`, `seed-plan.js`).
 - Documentação da API em `/docs` (Swagger), a partir de `src/swagger.json`, mantido à mão: atualizar sempre que uma rota mudar.
+- Documentação técnica em `docs/documentacao-tecnica.md` (para importar no Notion) e collection do Postman em `docs/postman/` (gerada a partir das rotas; login grava `{{token}}`). Atualizar as duas junto com o swagger quando rotas, regras ou arquitetura mudarem.
+- O `helmet` roda sem `upgrade-insecure-requests`: com a API em http local, essa diretiva fazia o navegador buscar o CSS/JS do Swagger por https e a página ficava em branco.
 - Front-end em `web/`: Next.js 16 (App Router, JavaScript, `cacheComponents` ligado), Tailwind CSS 4 sem biblioteca de componentes. Comandos dentro de `web/`: `npm run dev` (porta 3002), `npm run build`, `npm run lint`, `npm test` (`node --test`). Config em `web/.env.local` (ver `web/.env.example`): `API_URL` (backend, porta 3001 no `.env` local).
 - O Next 16 mudou APIs (ex.: `middleware` agora é `proxy.js`). Antes de escrever código do front, ler o guia em `web/node_modules/next/dist/docs/` (ver `web/AGENTS.md`). Com `cacheComponents`, componente que lê `cookies()` ou `searchParams` fica dentro de `<Suspense>`.
 
@@ -181,6 +183,26 @@ Objetivo: transação conhecida é categorizada sozinha na importação; as dema
 - Backend: `categorization_rules`, função de normalização (testada com as variações reais), regras por prefixo, confiança (só aplica sozinho com categoria dominante), carga inicial das regras a partir do histórico da planilha, aplicar regra nova às pendentes, endpoint da fila de revisão.
 - Front: fila de revisão com sugestões, "aplicar a todas iguais", gestão de regras.
 - Pré-requisitos: Entrega 2 concluída, com a descrição normalizada já guardada nas transações; o histórico categorizado da planilha original exportado em arquivo para a carga inicial (dados pessoais: fora do git).
+
+## Próximas melhorias (backlog)
+
+As Entregas 0 a 3 estão concluídas. Itens levantados, ainda sem ordem definida; cada um vira uma entrega (fatia vertical, backend e front juntos) e começa com um plano aprovado pelo usuário.
+
+Funcionalidades adiadas das entregas anteriores:
+- **Lançamentos recorrentes:** aluguel, pensão, imposto, provisão de férias e outros gastos fora do cartão, gerados a cada mês para confirmar (hoje são lançados à mão).
+- **Projeção de parcelas futuras:** mostrar nos meses seguintes as parcelas que ainda vão cair no cartão ("Parcela 7 de 10" → mais 3 meses), no orçamento e no Resumo por Mês.
+- **Imposto e Provisão Férias como fórmula:** percentual da receita (e renda por valor-hora), como na planilha original; hoje são valores digitados.
+
+Novas:
+- **Hospedagem em host externo:** sair do ambiente local. Envolve proxy reverso com HTTPS na frente do Next, `TRUST_PROXY` no backend (resolve o limite de login, ver "Decisões pendentes"), variáveis de ambiente e segredos no host, banco de produção separado do de teste, migrations no deploy, logs e backup.
+- **Melhorias visuais, de UX e identidade visual:** nome e marca, paleta e tipografia, componentes consistentes, estados vazios, carregamento e erro, uso no celular.
+- **Gráficos e dashboard na página inicial:** acompanhamento visual do mês e do ano (orçado × realizado, evolução do Resultado, despesas por grupo e categoria).
+- **Tela de análises e insights:** comparativos entre meses, maiores gastos e estabelecimentos, categorias que mais extrapolam, tendências e alertas.
+
+Ideias soltas (sem pedido do usuário ainda):
+- Importar o extrato da conta corrente (arquivo, sem integração com o banco).
+- Avisar ao fechar um mês que ainda tem lançamentos automáticos não revisados.
+- App mobile usando a mesma API (previsto desde o início).
 
 ## Decisões pendentes
 
