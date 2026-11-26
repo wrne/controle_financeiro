@@ -6,6 +6,7 @@ import {
   integer,
   smallint,
   bigint,
+  boolean,
   date,
   timestamp,
   index,
@@ -165,6 +166,34 @@ export const budgetNotes = pgTable('budget_notes', {
 }))
 
 /**
+ * IMPORT BATCHES
+ * Uma importação de fatura do cartão (arquivo xlsx do Itaú) numa fatura (period). Guarda a conferência
+ * (total do cabeçalho × soma das linhas sem o pagamento anterior) e as contagens. Desfazer a importação
+ * apaga os lançamentos que ela criou (import_batch_id) e o próprio registro.
+ */
+export const importBatches = pgTable('import_batches', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  accountId: uuid('account_id').notNull().references(() => accounts.id),
+  periodId: uuid('period_id').notNull().references(() => periods.id),
+
+  fileName: varchar('file_name', { length: 200 }).notNull(),
+  dueDate: date('due_date').notNull(),
+  partial: boolean('partial').notNull(),
+  headerTotalCents: bigint('header_total_cents', { mode: 'number' }),
+  linesTotalCents: bigint('lines_total_cents', { mode: 'number' }).notNull(),
+  insertedCount: integer('inserted_count').notNull(),
+  duplicateCount: integer('duplicate_count').notNull(),
+  removedCount: integer('removed_count').notNull(),
+
+  ...timestamps
+}, (table) => ({
+  userIdx: index('import_batches_user_idx').on(table.userId),
+  periodIdx: index('import_batches_period_idx').on(table.periodId),
+  countsCk: check('import_batches_counts_ck', sql`${table.insertedCount} >= 0 and ${table.duplicateCount} >= 0 and ${table.removedCount} >= 0`)
+}))
+
+/**
  * TRANSACTIONS (realizado)
  * amount_cents tem sinal em relação à categoria: positivo aumenta o realizado (gasto numa despesa, entrada
  * numa receita) e negativo abate (estorno, crédito, reembolso). Nunca zero.
@@ -193,6 +222,11 @@ export const transactions = pgTable('transactions', {
   ignoredAt: timestamp('ignored_at'),
   reimbursesId: uuid('reimburses_id').references(() => transactions.id),
   source: varchar('source', { length: 10 }).notNull().default('MANUAL'),
+  // Descrição normalizada (chave para "iguais" e, na Entrega 3, para as regras de categorização).
+  descriptionNorm: varchar('description_norm', { length: 200 }),
+  // Só importados: lote de origem e hash de deduplicação (reimportar a mesma linha não duplica).
+  importBatchId: uuid('import_batch_id').references(() => importBatches.id),
+  dedupHash: varchar('dedup_hash', { length: 64 }),
 
   ...timestamps
 }, (table) => ({
@@ -201,6 +235,10 @@ export const transactions = pgTable('transactions', {
   periodIdx: index('transactions_period_idx').on(table.periodId),
   categoryIdx: index('transactions_category_idx').on(table.categoryId),
   reimbursesIdx: index('transactions_reimburses_idx').on(table.reimbursesId),
+  importBatchIdx: index('transactions_import_batch_idx').on(table.importBatchId),
+  userNormIdx: index('transactions_user_description_norm_idx').on(table.userId, table.descriptionNorm),
+  accountDedupUq: uniqueIndex('transactions_account_dedup_uq').on(table.accountId, table.dedupHash),
+  importCk: check('transactions_import_ck', sql`(${table.source} = 'IMPORT') = (${table.dedupHash} is not null and ${table.importBatchId} is not null)`),
   amountCk: check('transactions_amount_ck', sql`${table.amountCents} <> 0`),
   cashMonthCk: check('transactions_cash_month_ck', sql`${table.cashMonth} between 1 and 12`),
   cashYearCk: check('transactions_cash_year_ck', sql`${table.cashYear} between 2000 and 2100`),

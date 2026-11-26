@@ -1,9 +1,10 @@
 import { Suspense } from 'react'
 import { api } from '@/lib/api'
 import { formatCents } from '@/lib/money'
-import { parseYear, MONTH_SHORT, MONTH_LONG } from '@/lib/dates'
-import { currentYearMonthAtRequest } from '@/lib/request-date'
-import { PageHeader, YearSwitcher, signedClass } from '@/components/ui'
+import { MONTH_SHORT, MONTH_LONG } from '@/lib/dates'
+import { selectedPeriodAtRequest } from '@/lib/request-date'
+import { PageHeader, signedClass } from '@/components/ui'
+import { YearSwitcher } from '@/components/period-switcher'
 import { RESULT_LINES } from '@/components/result-lines'
 import { MonthCloseButton } from './month-close-button'
 
@@ -19,15 +20,14 @@ export default function ResultPage({ searchParams }) {
 
 async function Result({ searchParams }) {
 	const params = await searchParams
-	const now = await currentYearMonthAtRequest()
-	const year = parseYear(params?.ano, now.year)
+	const { year, month: selectedMonth, now } = await selectedPeriodAtRequest(params)
 	const [result, monthsInfo] = await Promise.all([api(`/results/${year}`), api(`/months/${year}`)])
 	const currentMonth = year === now.year ? now.month : null
 
 	return (
 		<div>
 			<PageHeader title="Resultado">
-				<YearSwitcher basePath="/resultado" year={year} />
+				<YearSwitcher basePath="/resultado" year={year} month={selectedMonth} currentYear={now.year} />
 			</PageHeader>
 			<p className="mb-4 text-sm text-muted">
 				Receita bruta − Despesas de trabalho − Investimentos − Despesas pessoais = Resultado líquido.

@@ -2,15 +2,16 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { formatCents, formatBRL } from '@/lib/money'
-import { parseYear, parseMonth, MONTH_LONG } from '@/lib/dates'
-import { currentYearMonthAtRequest } from '@/lib/request-date'
-import { PageHeader, MonthSwitcher, signedClass } from '@/components/ui'
+import { MONTH_LONG } from '@/lib/dates'
+import { selectedPeriodAtRequest } from '@/lib/request-date'
+import { PageHeader, signedClass } from '@/components/ui'
+import { MonthSwitcher } from '@/components/period-switcher'
 
-export const metadata = { title: 'Acompanhamento' }
+export const metadata = { title: 'Resumo por Mês' }
 
 export default function TrackingPage({ searchParams }) {
 	return (
-		<Suspense fallback={<><PageHeader title="Acompanhamento do mês" /><p className="text-sm text-muted">Carregando…</p></>}>
+		<Suspense fallback={<><PageHeader title="Resumo por Mês" /><p className="text-sm text-muted">Carregando…</p></>}>
 			<Tracking searchParams={searchParams} />
 		</Suspense>
 	)
@@ -50,23 +51,21 @@ function Figure({ label, cents, className = '' }) {
 
 async function Tracking({ searchParams }) {
 	const params = await searchParams
-	const now = await currentYearMonthAtRequest()
-	const year = parseYear(params?.ano, now.year)
-	const month = parseMonth(params?.mes) ?? (year === now.year ? now.month : 1)
+	const { year, month, now } = await selectedPeriodAtRequest(params)
 	const showAll = params?.todas === '1'
 	const s = await api(`/summary/${year}/${month}`)
 
 	const keep = showAll ? { todas: '1' } : {}
-	const toggleHref = `/acompanhamento?${new URLSearchParams({ ano: String(year), mes: String(month), ...(showAll ? {} : { todas: '1' }) })}`
+	const toggleHref = `/resumo?${new URLSearchParams({ ano: String(year), mes: String(month), ...(showAll ? {} : { todas: '1' }) })}`
 	const { revenue, expense } = s.totals
 
 	return (
 		<div>
-			<PageHeader title="Acompanhamento do mês">
+			<PageHeader title="Resumo por Mês">
 				<span className={`rounded px-2 py-0.5 text-xs ${s.closed ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-background text-muted'}`}>
 					{s.closed ? 'Mês fechado' : 'Mês aberto'}
 				</span>
-				<MonthSwitcher basePath="/acompanhamento" year={year} month={month} params={keep} />
+				<MonthSwitcher basePath="/resumo" year={year} month={month} params={keep} current={now} />
 			</PageHeader>
 			<p className="mb-4 text-sm text-muted">
 				Orçado × realizado por mês de caixa (a fatura do cartão pesa no mês do vencimento). Saldo = orçado − realizado: na despesa, quanto ainda pode gastar; na receita, quanto falta entrar.
@@ -95,7 +94,7 @@ async function Tracking({ searchParams }) {
 							<p className="text-sm">
 								<span className="font-medium text-amber-700 dark:text-amber-400">{s.pending.count} lançamento(s)</span>, {formatBRL(s.pending.amountCents)}, ainda fora do realizado.
 							</p>
-							<Link href={`/lancamentos?ano=${year}&mes=${month}&filtro=pendentes`} className="mt-2 inline-block text-sm underline">Classificar</Link>
+							<Link href={`/lancamentos?ano=${year}&mes=${month}&filtro=pendentes&visao=agrupado`} className="mt-2 inline-block text-sm underline">Classificar</Link>
 						</>
 					) : (
 						<p className="text-sm text-muted">Nenhum pendente em <span className="capitalize">{MONTH_LONG[month - 1]}</span>.</p>

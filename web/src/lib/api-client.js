@@ -11,17 +11,19 @@ export class ApiClientError extends Error {
 
 /**
  * @param {string} path caminho da API do backend, ex.: "/categories"
- * @param {{ method?: string, body?: unknown }} [options]
+ * @param {{ method?: string, body?: unknown }} [options] body FormData vai como multipart (upload de arquivo)
  * @returns {Promise<any>} o campo `data` da resposta
  */
 export async function apiClient(path, { method = 'GET', body } = {}) {
+	const isForm = typeof FormData !== 'undefined' && body instanceof FormData
 	const response = await fetch(`/api${path}`, {
 		method,
 		headers: {
 			Accept: 'application/json',
-			...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+			// FormData: o navegador põe o Content-Type com o boundary.
+			...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {})
 		},
-		body: body !== undefined ? JSON.stringify(body) : undefined,
+		body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
 		cache: 'no-store'
 	})
 

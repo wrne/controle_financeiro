@@ -23,6 +23,15 @@ const KNOWN = [
 	[/^transaction has reimbursements/, 'A despesa tem reembolsos. Exclua os reembolsos antes.'],
 	[/^imported transactions/, 'Lançamento importado da fatura: só a categoria, a observação e "ignorar" podem mudar.'],
 	[/^month has \d+ uncategorized/, 'O mês tem lançamentos sem categoria. Classifique todos antes de fechar.'],
+	[/^invoices are imported into a credit card account/, 'A fatura é importada numa conta de cartão de crédito.'],
+	[/^only \.xlsx files are accepted|^the file is not a valid \.xlsx|^could not read the file/, 'O arquivo precisa ser a planilha .xlsx exportada do Itaú.'],
+	[/^file too large/, 'Arquivo grande demais (máximo de 2 MB).'],
+	[/^not an Itaú invoice/, 'O arquivo não parece uma fatura do Itaú (não achei o vencimento ou a tabela de lançamentos).'],
+	[/^month is closed; reopen it before importing/, 'O mês de caixa desta fatura está fechado. Reabra o mês no Resultado antes de importar.'],
+	[/^month is closed; reopen it before undoing/, 'O mês de caixa desta fatura está fechado. Reabra o mês no Resultado antes de desfazer.'],
+	[/^undo the newer import/, 'Desfaça antes a importação mais recente desta fatura.'],
+	[/^an imported transaction has reimbursements|^a transaction that left the invoice has reimbursements/, 'Um lançamento da fatura tem reembolso ligado. Exclua o reembolso antes.'],
+	[/^import not found/, 'Importação não encontrada. Talvez já tenha sido desfeita; recarregue a página.'],
 	[/^(account|transaction) not found|^reimbursed transaction not found/, 'Não encontrado. Talvez já tenha sido excluído; recarregue a página.'],
 	[/^Validation failed/, 'Dados inválidos. Confira os campos.']
 ]

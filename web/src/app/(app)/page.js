@@ -48,14 +48,14 @@ async function MonthSummary() {
 				</dl>
 			</section>
 			<nav className="flex flex-col gap-2 text-sm">
-				<Link href={`/acompanhamento?ano=${year}&mes=${month}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
-					<span className="block font-medium">Acompanhamento do mês</span>
+				<Link href={`/resumo?ano=${year}&mes=${month}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
+					<span className="block font-medium">Resumo por Mês</span>
 					<span className="block text-muted">Gasto {formatBRL(expense.actualCents)} de {formatBRL(expense.budgetCents)}</span>
 					{expense.remainingCents >= 0
 						? <span className="block">Ainda pode gastar {formatBRL(expense.remainingCents)}</span>
 						: <span className="block text-red-600 dark:text-red-400">Extrapolou {formatBRL(-expense.remainingCents)}</span>}
 				</Link>
-				<Link href={`/lancamentos?ano=${year}&mes=${month}${summary.pending.count ? '&filtro=pendentes' : ''}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
+				<Link href={`/lancamentos?ano=${year}&mes=${month}${summary.pending.count ? '&filtro=pendentes&visao=agrupado' : ''}`} className="rounded-xl border border-line bg-surface p-4 hover:bg-background">
 					<span className="block font-medium">Lançamentos</span>
 					<span className={summary.pending.count ? 'text-amber-700 dark:text-amber-400' : 'text-muted'}>
 						{summary.pending.count ? `${summary.pending.count} sem categoria` : 'Nenhum pendente'}

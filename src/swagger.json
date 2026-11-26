@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Meu Controle Financeiro - API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "API do controle financeiro. Respostas seguem o formato { status, message, data, error }."
   },
   "components": {
@@ -168,7 +168,7 @@
       },
       "Period": {
         "type": "object",
-        "description": "Fatura do cartão. Criada sozinha a partir dos dias da conta (na importação da fatura).",
+        "description": "Fatura do cartão. Criada sozinha pela importação da fatura, a partir dos dias da conta.",
         "properties": {
           "id": {
             "type": "string",
@@ -204,6 +204,21 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "totalCents": {
+            "type": "integer",
+            "description": "Soma dos lançamentos não ignorados (centavos, com sinal)"
+          },
+          "transactionCount": {
+            "type": "integer"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "description": "Sem categoria e não ignorados"
+          },
+          "importCount": {
+            "type": "integer",
+            "description": "Importações feitas nesta fatura"
           }
         }
       },
@@ -297,6 +312,17 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "descriptionNorm": {
+            "type": "string",
+            "nullable": true,
+            "description": "Descrição normalizada (minúsculas, sem acento, parcela, cidade e \"bra\"): chave de \"iguais\""
+          },
+          "importBatchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Importação de origem (só importados)"
           }
         }
       },
@@ -1105,6 +1131,258 @@
             "description": "true fecha (só sem pendentes); false reabre"
           }
         }
+      },
+      "ImportLine": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Data da compra (informativa)"
+          },
+          "description": {
+            "type": "string"
+          },
+          "descriptionNorm": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Positivo = gasto; negativo = estorno/crédito"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PURCHASE",
+              "CREDIT",
+              "FEE"
+            ]
+          },
+          "installmentNumber": {
+            "type": "integer",
+            "nullable": true
+          },
+          "installmentTotal": {
+            "type": "integer",
+            "nullable": true
+          },
+          "cardLast4": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ImportBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cashYear": {
+            "type": "integer"
+          },
+          "cashMonth": {
+            "type": "integer"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Fatura aberta (\"Valor (parcial)\")"
+          },
+          "headerTotalCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "linesTotalCents": {
+            "type": "integer"
+          },
+          "insertedCount": {
+            "type": "integer"
+          },
+          "duplicateCount": {
+            "type": "integer"
+          },
+          "removedCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ImportPreview": {
+        "type": "object",
+        "description": "Conferência da fatura. O pagamento da fatura anterior não entra nas linhas nem nos totais.",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "cashYear": {
+            "type": "integer"
+          },
+          "cashMonth": {
+            "type": "integer",
+            "description": "Mês de caixa = mês do vencimento do arquivo"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedDueDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Vencimento pelos dias da conta"
+          },
+          "dueDateMatches": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "cardFinal": {
+            "type": "string",
+            "nullable": true
+          },
+          "headerTotalCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "linesTotalCents": {
+            "type": "integer"
+          },
+          "totalMatches": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Total do cabeçalho = soma das linhas sem o pagamento anterior"
+          },
+          "paymentCount": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "purchases": {
+                "type": "integer"
+              },
+              "credits": {
+                "type": "integer"
+              },
+              "fees": {
+                "type": "integer"
+              },
+              "installments": {
+                "type": "integer"
+              },
+              "cards": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "periodId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "monthClosed": {
+            "type": "boolean"
+          },
+          "newCount": {
+            "type": "integer"
+          },
+          "duplicateCount": {
+            "type": "integer"
+          },
+          "newLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportLine"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "description": "Importados desta fatura que não estão mais no arquivo",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "categoryId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "hasReimbursements": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ImportResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ImportPreview"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "batch": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ImportBatch"
+                  }
+                ],
+                "description": "null quando não havia nada a importar"
+              },
+              "insertedCount": {
+                "type": "integer"
+              },
+              "removedCount": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
       }
     }
   },
@@ -4076,6 +4354,470 @@
           },
           "409": {
             "description": "Conflito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/imports/preview": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Lê a fatura e mostra a conferência, sem gravar",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "accountId"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Fatura do Itaú (.xlsx, até 2 MB)"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Conta de cartão"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ImportPreview"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Arquivo inválido, não é fatura do Itaú ou conta não é cartão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo maior que 2 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/imports": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Importa a fatura (idempotente)",
+        "description": "Mês de caixa = mês do vencimento do arquivo; cria a fatura se faltar. Linha já importada (mesmo hash) é pulada. O pagamento da fatura anterior é ignorado. Os lançamentos entram sem categoria (pendentes).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "accountId"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Fatura do Itaú (.xlsx, até 2 MB)"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Conta de cartão"
+                  },
+                  "removeMissing": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "description": "Apaga os importados desta fatura que não estão mais no arquivo"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ImportResult"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Arquivo inválido ou conta não é cartão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mês fechado, ou linha a remover com reembolso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo maior que 2 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Lista importações",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "periodId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Ano de caixa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ImportBatch"
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/imports/{id}": {
+      "get": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Consulta uma importação",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ImportBatch"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Desfaz a importação",
+        "description": "Apaga os lançamentos criados por ela. Só a importação mais recente da fatura; mês fechado ou lançamento com reembolso dá 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ImportBatch"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "deletedCount": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mês fechado, importação mais nova na fatura ou reembolso ligado",
             "content": {
               "application/json": {
                 "schema": {

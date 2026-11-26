@@ -1,8 +1,9 @@
 import { Suspense } from 'react'
+import Link from 'next/link'
 import { api } from '@/lib/api'
-import { parseYear, parseMonth } from '@/lib/dates'
-import { currentYearMonthAtRequest, todayAtRequest } from '@/lib/request-date'
-import { PageHeader, MonthSwitcher } from '@/components/ui'
+import { selectedPeriodAtRequest, todayAtRequest } from '@/lib/request-date'
+import { PageHeader } from '@/components/ui'
+import { MonthSwitcher } from '@/components/period-switcher'
 import { TransactionsView } from './transactions-view'
 
 export const metadata = { title: 'Lançamentos' }
@@ -20,10 +21,9 @@ export default function TransactionsPage({ searchParams }) {
 
 async function Transactions({ searchParams }) {
 	const params = await searchParams
-	const now = await currentYearMonthAtRequest()
+	const { year, month, now } = await selectedPeriodAtRequest(params)
 	const today = await todayAtRequest()
-	const year = parseYear(params?.ano, now.year)
-	const month = parseMonth(params?.mes) ?? (year === now.year ? now.month : 1)
+	const view = params?.visao === 'agrupado' ? 'agrupado' : 'lista'
 	const accountId = UUID_RE.test(params?.conta ?? '') ? params.conta : null
 	const filter = FILTERS.includes(params?.filtro) ? params.filtro : null
 
@@ -32,27 +32,32 @@ async function Transactions({ searchParams }) {
 	if (filter === 'pendentes') { query.set('pending', 'true'); query.set('ignored', 'false') }
 	if (filter === 'ignorados') query.set('ignored', 'true')
 
-	const [transactions, accounts, groups] = await Promise.all([
+	query.set('limit', '1000')
+	const [transactions, accounts, groups, months] = await Promise.all([
 		api(`/transactions?${query}`),
 		api('/accounts?includeArchived=true'),
-		api('/category-groups?includeArchived=true')
+		api('/category-groups?includeArchived=true'),
+		api(`/months/${year}`)
 	])
+	const pendingCount = months?.months?.[month - 1]?.pendingCount ?? 0
 
 	const keep = {}
 	if (accountId) keep.conta = accountId
 	if (filter) keep.filtro = filter
+	if (view === 'agrupado') keep.visao = view
 
 	return (
 		<div>
 			<PageHeader title="Lançamentos">
-				<MonthSwitcher basePath="/lancamentos" year={year} month={month} params={keep} />
+				<MonthSwitcher basePath="/lancamentos" year={year} month={month} params={keep} current={now} />
 			</PageHeader>
 			<p className="mb-4 text-sm text-muted">
-				Mês de caixa: conta corrente pela data; cartão pela fatura (importação na próxima etapa). Sem categoria fica pendente e não entra no realizado.
-				Ignorado continua na lista, mas fica fora de todos os totais.
+				Mês de caixa: conta corrente pela data; cartão pela fatura (importada em <Link href="/faturas" className="underline">Configurações → Faturas</Link>). Sem categoria fica pendente e não entra no realizado.
+				Ignorado continua na lista, mas fica fora de todos os totais. &quot;Agrupado&quot; junta os lançamentos de mesma descrição (sem cidade, parcela e acentos)
+				para classificar todos de uma vez; com &quot;Pendentes&quot;, é a fila de classificação.
 			</p>
 			<TransactionsView
-				key={`${year}-${month}-${accountId}-${filter}`}
+				key={`${year}-${month}-${accountId}-${filter}-${view}`}
 				transactions={transactions ?? []}
 				accounts={accounts ?? []}
 				groups={groups ?? []}
@@ -60,6 +65,8 @@ async function Transactions({ searchParams }) {
 				month={month}
 				accountId={accountId}
 				filter={filter}
+				view={view}
+				pendingCount={pendingCount}
 				today={today}
 			/>
 		</div>

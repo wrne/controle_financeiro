@@ -51,3 +51,26 @@ test('datas: mês vizinho, formato BR e hoje em São Paulo', () => {
 	// 01/12/2026 02:00 UTC = 30/11/2026 23:00 em São Paulo
 	assert.equal(todayIso(new Date('2026-12-01T02:00:00Z')), '2026-11-30')
 })
+
+test('sameKey e groupBySameKey: agrupa pela descrição normalizada', async () => {
+	const { sameKey, groupBySameKey } = await import('./transactions.js')
+	const tx = (id, over) => ({ id, categoryId: null, ignoredAt: null, reimbursesId: null, amountCents: 100, description: 'X', descriptionNorm: null, ...over })
+	assert.equal(sameKey(tx('a', { description: '  Café   Bom ' })), 'café bom')
+	assert.equal(sameKey(tx('a', { descriptionNorm: 'dl*uberrides' })), 'dl*uberrides')
+
+	const groups = groupBySameKey([
+		tx('1', { description: 'Dl          *Uberridessao Paulobra', descriptionNorm: 'dl*uberrides', amountCents: 3480 }),
+		tx('2', { description: 'Dl*uberridessao Paulobra', descriptionNorm: 'dl*uberrides', amountCents: 340 }),
+		tx('3', { description: 'Netflix', descriptionNorm: 'netflix', amountCents: 2090, categoryId: 'c' }),
+		tx('4', { description: 'Mercado', descriptionNorm: 'mercado', amountCents: 50000 }),
+		tx('5', { description: 'Netflix', descriptionNorm: 'netflix', categoryId: 'd' }),
+		tx('6', { description: 'Netflix', descriptionNorm: 'netflix', ignoredAt: '2026-11-01' }),
+		tx('7', { description: 'Reembolso', descriptionNorm: 'netflix', reimbursesId: '3', amountCents: -100 })
+	])
+	assert.deepEqual(groups.map((g) => [g.key, g.count, g.totalCents, g.pendingCount, g.categoryIds, g.transactions.map((t) => t.id)]), [
+		['dl*uberrides', 2, 3820, 2, [null], ['1', '2']],
+		['mercado', 1, 50000, 1, [null], ['4']],
+		['netflix', 3, 2190, 0, ['c', 'd', null], ['3', '5', '6']]
+	])
+	assert.equal(groups[0].label, 'Dl          *Uberridessao Paulobra')
+})

@@ -1,6 +1,7 @@
 import { AppError } from '../../../utils/app-error.js'
 import { assertReferences } from '../../../infra/repositories/ownership-repository.js'
 import { ACCOUNT_TYPE } from '../../accounts/accounts-schemas.js'
+import { normalizeDescription } from '../description-norm.js'
 import { cashMonthOfDate, reimbursementError, IMPORT_EDITABLE } from '../transaction-rules.js'
 import {
 	listTransactionsRepo, getTransactionByIdRepo, getTransactionsByIdsRepo, sumReimbursementsRepo,
@@ -49,7 +50,7 @@ export async function createTransaction({ date, description, amountCents, accoun
 	}
 
 	return createTransactionRepo({
-		accountId, date, description, amountCents, ...cashMonthOfDate(date),
+		accountId, date, description, descriptionNorm: normalizeDescription(description), amountCents, ...cashMonthOfDate(date),
 		categoryId, note, reimbursesId: reimbursesId ?? null, source: 'MANUAL'
 	})
 }
@@ -76,6 +77,7 @@ export async function updateTransaction(id, { ignored, ...data }) {
 	}
 
 	if (data.date !== undefined) Object.assign(data, cashMonthOfDate(data.date))
+	if (data.description !== undefined) data.descriptionNorm = normalizeDescription(data.description)
 	if (ignored !== undefined) data.ignoredAt = ignored ? (current.ignoredAt ?? new Date()) : null
 
 	return updateTransactionRepo(id, data)

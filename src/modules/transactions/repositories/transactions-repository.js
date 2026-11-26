@@ -11,6 +11,7 @@ export const transactionColumns = {
 	periodId: transactions.periodId,
 	date: transactions.date,
 	description: transactions.description,
+	descriptionNorm: transactions.descriptionNorm,
 	amountCents: transactions.amountCents,
 	cashYear: transactions.cashYear,
 	cashMonth: transactions.cashMonth,
@@ -22,6 +23,7 @@ export const transactionColumns = {
 	ignoredAt: transactions.ignoredAt,
 	reimbursesId: transactions.reimbursesId,
 	source: transactions.source,
+	importBatchId: transactions.importBatchId,
 	createdAt: transactions.createdAt,
 	updatedAt: transactions.updatedAt
 }

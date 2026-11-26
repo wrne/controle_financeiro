@@ -1,5 +1,5 @@
 import { db } from '../../../infra/db/database-connection.js'
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { periods } from '../../../infra/db/schemas.js'
 import { applyUserFilter, withUser } from '../../../infra/repositories/_base-repository.js'
 import { invoiceDates } from '../period-dates.js'
@@ -16,17 +16,27 @@ export const periodColumns = {
 	updatedAt: periods.updatedAt
 }
 
+// Totais da fatura: lançamentos não ignorados (o total pesa no mês de caixa), quantos e quantos sem categoria.
+const periodTotals = {
+	totalCents: sql`(select coalesce(sum(t.amount_cents), 0) from transactions t
+		where t.period_id = "periods"."id" and t.ignored_at is null)`.mapWith(Number),
+	transactionCount: sql`(select count(*) from transactions t where t.period_id = "periods"."id")`.mapWith(Number),
+	pendingCount: sql`(select count(*) from transactions t
+		where t.period_id = "periods"."id" and t.ignored_at is null and t.category_id is null)`.mapWith(Number),
+	importCount: sql`(select count(*) from import_batches b where b.period_id = "periods"."id")`.mapWith(Number)
+}
+
 export async function getAllPeriodsRepo({ accountId, year } = {}) {
 	const conditions = []
 	if (accountId) conditions.push(eq(periods.accountId, accountId))
 	if (year) conditions.push(eq(periods.cashYear, year))
-	return db.select(periodColumns).from(periods)
+	return db.select({ ...periodColumns, ...periodTotals }).from(periods)
 		.where(await applyUserFilter(periods, conditions.length ? and(...conditions) : null))
 		.orderBy(desc(periods.cashYear), desc(periods.cashMonth), asc(periods.accountId))
 }
 
 export async function getPeriodByIdRepo(id) {
-	const rows = await db.select(periodColumns).from(periods).where(await applyUserFilter(periods, eq(periods.id, id)))
+	const rows = await db.select({ ...periodColumns, ...periodTotals }).from(periods).where(await applyUserFilter(periods, eq(periods.id, id)))
 	return rows[0]
 }
 

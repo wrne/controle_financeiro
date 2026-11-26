@@ -5,35 +5,15 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { formatCents, formatBRL } from '@/lib/money'
 import { formatDateBR } from '@/lib/dates'
-import { categoryOptions, categoryIndex, reimbursableCents, listTotals, toSignedCents } from '@/lib/transactions'
+import { categoryIndex, reimbursableCents, listTotals, toSignedCents, sameKey } from '@/lib/transactions'
+import { CategorySelect } from '@/components/category-select'
 import { Notice, inputClass, buttonClass, primaryButtonClass, iconButtonClass, signedClass } from '@/components/ui'
 import { MoneyInput } from '@/components/money-input'
 import { Modal } from '@/components/modal'
+import { GroupedView } from './grouped-view'
 import { createTransaction, updateTransaction, deleteTransaction, categorizeTransactions } from './actions'
 
-const PENDING = ''
-
-function CategorySelect({ groups, value, onChange, disabled, label, allowPending = true, className = '' }) {
-	const options = categoryOptions(groups, value)
-	return (
-		<select
-			value={value ?? PENDING}
-			onChange={(e) => onChange(e.target.value || null)}
-			disabled={disabled}
-			aria-label={label}
-			className={`${inputClass} ${value ? '' : 'text-amber-700 dark:text-amber-400'} ${className}`}
-		>
-			{allowPending && <option value={PENDING}>Sem categoria (pendente)</option>}
-			{options.map((g) => (
-				<optgroup key={g.id} label={`${g.name}${g.kind === 'RECEITA' ? ' (receita)' : ''}`}>
-					{g.categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.archived ? ' (arquivada)' : ''}</option>)}
-				</optgroup>
-			))}
-		</select>
-	)
-}
-
-export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, today }) {
+export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, view, pendingCount, today }) {
 	const router = useRouter()
 	const [error, setError] = useState(null)
 	const [selected, setSelected] = useState(() => new Set())
@@ -58,9 +38,10 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 
 	function navigate(changes) {
 		const search = new URLSearchParams({ ano: String(year), mes: String(month) })
-		const next = { conta: accountId, filtro: filter, ...changes }
+		const next = { conta: accountId, filtro: filter, visao: view === 'agrupado' ? view : null, ...changes }
 		if (next.conta) search.set('conta', next.conta)
 		if (next.filtro) search.set('filtro', next.filtro)
+		if (next.visao) search.set('visao', next.visao)
 		router.push(`/lancamentos?${search}`)
 	}
 
@@ -73,10 +54,10 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 		})
 	}
 
-	// Seleciona todos os lançamentos da lista com a mesma descrição (sem reembolsos).
+	// Seleciona todos os lançamentos da lista com a mesma descrição normalizada (sem reembolsos).
 	function selectSameDescription(tx) {
-		const key = tx.description.trim().toLowerCase()
-		setSelected(new Set(selectable.filter((t) => t.description.trim().toLowerCase() === key).map((t) => t.id)))
+		const key = sameKey(tx)
+		setSelected(new Set(selectable.filter((t) => sameKey(t) === key).map((t) => t.id)))
 	}
 
 	async function applyBulk() {
@@ -113,13 +94,37 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 							className={`rounded-md px-3 py-1 ${filter === value ? 'bg-accent text-white' : 'text-muted hover:text-foreground'}`}
 						>
 							{label}
+							{value === 'pendentes' && pendingCount > 0 && (
+								<span className={`ml-1.5 rounded-full px-1.5 text-xs ${filter === value ? 'bg-white/25' : 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100'}`}>{pendingCount}</span>
+							)}
+						</button>
+					))}
+				</div>
+				<div className="flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="Visão">
+					{[['lista', 'Lista'], ['agrupado', 'Agrupado']].map(([value, label]) => (
+						<button
+							key={value}
+							type="button"
+							onClick={() => navigate({ visao: value === 'agrupado' ? value : null })}
+							aria-pressed={view === value}
+							className={`rounded-md px-3 py-1 ${view === value ? 'bg-accent text-white' : 'text-muted hover:text-foreground'}`}
+							title={value === 'agrupado' ? 'Junta os lançamentos de mesma descrição para classificar todos de uma vez' : undefined}
+						>
+							{label}
 						</button>
 					))}
 				</div>
 				{checking.length === 0 && <span className="text-sm text-muted">Cadastre uma conta corrente em <Link href="/contas" className="underline">Contas</Link> para lançar.</span>}
 			</div>
 
-			{selected.size > 0 && (
+			{view === 'agrupado' && (
+				<>
+					<div className="mb-3 flex flex-wrap justify-end gap-x-5 gap-y-1 text-sm text-muted"><TotalsLine count={transactions.length} totals={totals} /></div>
+					<GroupedView transactions={transactions} accounts={accounts} groups={groups} categories={categories} run={run} disabled={pending} filter={filter} />
+				</>
+			)}
+
+			{view !== 'agrupado' && selected.size > 0 && (
 				<div className="sticky top-0 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-surface px-3 py-2 text-sm shadow-sm">
 					<span className="font-medium">{selected.size} selecionado(s)</span>
 					<CategorySelect groups={groups} value={bulkCategory} onChange={setBulkCategory} label="Categoria para os selecionados" />
@@ -128,7 +133,7 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 				</div>
 			)}
 
-			<div className="overflow-x-auto rounded-xl border border-line bg-surface">
+			{view !== 'agrupado' && <div className="overflow-x-auto rounded-xl border border-line bg-surface">
 				<table className="w-full text-sm">
 					<thead>
 						<tr className="border-b border-line text-left text-xs text-muted">
@@ -177,25 +182,14 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 							<tr className="border-t border-line text-sm">
 								<td colSpan={7} className="px-3 py-2">
 									<div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-muted">
-										<span>{transactions.length} lançamento(s)</span>
-										<span title="Categorias de despesa, não ignorados (estornos e reembolsos abatem)">
-											Despesas <span className="font-medium text-foreground tabular-nums">{formatBRL(totals.expenseCents)}</span>
-										</span>
-										<span title="Categorias de receita, não ignorados">
-											Receitas <span className="font-medium text-foreground tabular-nums">{formatBRL(totals.revenueCents)}</span>
-										</span>
-										{totals.pendingCount > 0 && (
-											<span className="text-amber-700 dark:text-amber-400" title="Sem categoria: ainda fora do realizado">
-												{totals.pendingCount} pendente(s), <span className="tabular-nums">{formatBRL(totals.pendingCents)}</span>
-											</span>
-										)}
+										<TotalsLine count={transactions.length} totals={totals} />
 									</div>
 								</td>
 							</tr>
 						</tfoot>
 					)}
 				</table>
-			</div>
+			</div>}
 
 			{dialog && (
 				<TransactionDialog
@@ -208,6 +202,26 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 				/>
 			)}
 		</div>
+	)
+}
+
+/** Contagem e totais da lista, separados pelo tipo da categoria (ignorados ficam fora). */
+function TotalsLine({ count, totals }) {
+	return (
+		<>
+			<span>{count} lançamento(s)</span>
+			<span title="Categorias de despesa, não ignorados (estornos e reembolsos abatem)">
+				Despesas <span className="font-medium text-foreground tabular-nums">{formatBRL(totals.expenseCents)}</span>
+			</span>
+			<span title="Categorias de receita, não ignorados">
+				Receitas <span className="font-medium text-foreground tabular-nums">{formatBRL(totals.revenueCents)}</span>
+			</span>
+			{totals.pendingCount > 0 && (
+				<span className="text-amber-700 dark:text-amber-400" title="Sem categoria: ainda fora do realizado">
+					{totals.pendingCount} pendente(s), <span className="tabular-nums">{formatBRL(totals.pendingCents)}</span>
+				</span>
+			)}
+		</>
 	)
 }
 

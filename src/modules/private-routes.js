@@ -11,6 +11,7 @@ import periodsRoute from "./periods/routes/periods-routes.js"
 import budgetRoute from "./budget/routes/budget-routes.js"
 import categoriesRoute from "./categories/routes/categories-routes.js"
 import categoryGroupsRoute from "./category-groups/routes/category-groups-routes.js"
+import importsRoute from "./imports/routes/imports-routes.js"
 import monthsRoute from "./months/routes/months-routes.js"
 import resultsRoute from "./results/routes/results-routes.js"
 import summaryRoute from "./summary/routes/summary-routes.js"
@@ -26,6 +27,7 @@ router.use(periodsRoute); // Rotas de Periodos
 router.use(budgetRoute); // Rotas de Orçamento (grade anual)
 router.use(categoryGroupsRoute); // Rotas de Grupos de categorias
 router.use(categoriesRoute); // Rotas de Categorias
+router.use(importsRoute); // Importação da fatura do cartão
 router.use(monthsRoute); // Meses fechados
 router.use(resultsRoute); // Rotas de Resultado
 router.use(summaryRoute); // Acompanhamento do mês
