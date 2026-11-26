@@ -2,6 +2,7 @@ import { AppError } from '../../../utils/app-error.js'
 import { assertReferences } from '../../../infra/repositories/ownership-repository.js'
 import { ACCOUNT_TYPE } from '../../accounts/accounts-schemas.js'
 import { normalizeDescription } from '../description-norm.js'
+import { withSuggestions } from '../../categorization/services/categorization-services.js'
 import { cashMonthOfDate, reimbursementError, IMPORT_EDITABLE } from '../transaction-rules.js'
 import {
 	listTransactionsRepo, getTransactionByIdRepo, getTransactionsByIdsRepo, sumReimbursementsRepo,
@@ -24,8 +25,9 @@ async function checkReimbursement(originalId, amountCents, excludeId = null) {
 	return original
 }
 
+/** Lista com a sugestão de categoria (histórico/regras) em cada pendente. */
 export async function getAllTransactions(filters) {
-	return listTransactionsRepo(filters)
+	return withSuggestions(await listTransactionsRepo(filters))
 }
 
 export async function getTransaction(id) {
@@ -51,7 +53,7 @@ export async function createTransaction({ date, description, amountCents, accoun
 
 	return createTransactionRepo({
 		accountId, date, description, descriptionNorm: normalizeDescription(description), amountCents, ...cashMonthOfDate(date),
-		categoryId, note, reimbursesId: reimbursesId ?? null, source: 'MANUAL'
+		categoryId, categorySource: categoryId ? 'MANUAL' : null, note, reimbursesId: reimbursesId ?? null, source: 'MANUAL'
 	})
 }
 
@@ -79,6 +81,8 @@ export async function updateTransaction(id, { ignored, ...data }) {
 	if (data.date !== undefined) Object.assign(data, cashMonthOfDate(data.date))
 	if (data.description !== undefined) data.descriptionNorm = normalizeDescription(data.description)
 	if (ignored !== undefined) data.ignoredAt = ignored ? (current.ignoredAt ?? new Date()) : null
+	// Escolher a categoria (mesmo a que o automático já tinha dado) conta como manual: confirma e ensina o histórico.
+	if (data.categoryId !== undefined) data.categorySource = data.categoryId ? 'MANUAL' : null
 
 	return updateTransactionRepo(id, data)
 }

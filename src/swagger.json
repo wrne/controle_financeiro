@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Meu Controle Financeiro - API",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "API do controle financeiro. Respostas seguem o formato { status, message, data, error }."
   },
   "components": {
@@ -323,6 +323,51 @@
             "format": "uuid",
             "nullable": true,
             "description": "Importação de origem (só importados)"
+          },
+          "categorySource": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MANUAL",
+              "RULE",
+              "HISTORY",
+              null
+            ],
+            "description": "Quem deu a categoria. RULE/HISTORY = automático ainda não confirmado; escolher a categoria (PUT ou categorize) torna MANUAL. Só MANUAL ensina o histórico."
+          },
+          "suggestion": {
+            "type": "object",
+            "nullable": true,
+            "description": "Só na listagem, em pendentes: categoria sugerida pelo histórico ou por regra",
+            "properties": {
+              "categoryId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "AUTO",
+                  "SUGGEST"
+                ],
+                "description": "AUTO = seria classificado sozinho (ainda não aplicado)"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "RULE",
+                  "HISTORY"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "nullable": true
+              },
+              "total": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
           }
         }
       },
@@ -1114,6 +1159,10 @@
                 },
                 "pendingCount": {
                   "type": "integer"
+                },
+                "autoCount": {
+                  "type": "integer",
+                  "description": "Classificados automaticamente e não confirmados"
                 }
               }
             }
@@ -1354,6 +1403,9 @@
                 }
               }
             }
+          },
+          "categorization": {
+            "$ref": "#/components/schemas/Categorization"
           }
         }
       },
@@ -1383,6 +1435,128 @@
             }
           }
         ]
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "PREFIX"
+            ]
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Normalizado: EXACT como a descrição normalizada; PREFIX em minúsculas, sem acento, sem espaços em volta de \"*\""
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "SUGGEST"
+            ]
+          },
+          "matchCount": {
+            "type": "integer",
+            "description": "Lançamentos (não ignorados) que a regra pega hoje"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RuleInput": {
+        "type": "object",
+        "required": [
+          "matchType",
+          "pattern",
+          "categoryId",
+          "mode"
+        ],
+        "properties": {
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "PREFIX"
+            ]
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "SUGGEST"
+            ]
+          }
+        }
+      },
+      "RuleUpdate": {
+        "type": "object",
+        "description": "Envie só os campos a alterar",
+        "properties": {
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "PREFIX"
+            ]
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "SUGGEST"
+            ]
+          }
+        }
+      },
+      "Categorization": {
+        "type": "object",
+        "properties": {
+          "auto": {
+            "type": "integer"
+          },
+          "suggested": {
+            "type": "integer"
+          },
+          "none": {
+            "type": "integer"
+          },
+          "applied": {
+            "type": "integer",
+            "description": "Gravados (ausente na prévia)"
+          }
+        }
       }
     }
   },
@@ -3641,6 +3815,19 @@
               "type": "integer"
             },
             "description": "Deslocamento"
+          },
+          {
+            "name": "auto",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "true: só classificados automaticamente e não confirmados"
           }
         ],
         "responses": {
@@ -4818,6 +5005,392 @@
           },
           "409": {
             "description": "Mês fechado, importação mais nova na fatura ou reembolso ligado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categorization-rules": {
+      "get": {
+        "tags": [
+          "Categorization"
+        ],
+        "summary": "Lista as regras explícitas",
+        "description": "Ordem de decisão: regra exata; regra por prefixo AUTO; histórico (só classificações manuais: 2+ todas iguais classifica, 1 sugere, diferentes sugere a mais frequente); regra por prefixo SUGGEST. Categoria arquivada não é usada.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Rule"
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Categorization"
+        ],
+        "summary": "Cria regra",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Rule"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos ou categoria arquivada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe regra com esse tipo e padrão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categorization-rules/{id}": {
+      "put": {
+        "tags": [
+          "Categorization"
+        ],
+        "summary": "Atualiza regra",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Rule"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe regra com esse tipo e padrão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Categorization"
+        ],
+        "summary": "Exclui regra",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Rule"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/transactions/auto-categorize": {
+      "post": {
+        "tags": [
+          "Categorization"
+        ],
+        "summary": "Classifica sozinho os pendentes do mês de caixa (ou do ano)",
+        "description": "Só aplica as decisões AUTO; sugestões ficam pendentes (aparecem em suggestion na listagem). Ordem de decisão: regra exata; regra por prefixo AUTO; histórico (só classificações manuais: 2+ todas iguais classifica, 1 sugere, diferentes sugere a mais frequente); regra por prefixo SUGGEST. Categoria arquivada não é usada.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "year"
+                ],
+                "properties": {
+                  "year": {
+                    "type": "integer"
+                  },
+                  "month": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Categorization"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
             "content": {
               "application/json": {
                 "schema": {

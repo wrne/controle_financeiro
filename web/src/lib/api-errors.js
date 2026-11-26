@@ -3,7 +3,10 @@
 const KNOWN = [
 	[/^category is in use/, 'A categoria tem orçado ou lançamentos. Arquive em vez de excluir.'],
 	[/^group has categories/, 'O grupo tem categorias. Mova ou exclua as categorias, ou arquive o grupo.'],
-	[/^Duplicate record/, 'Já existe um item com esse nome aqui.'],
+	[/^pattern is empty/, 'O padrão ficou vazio depois de normalizado. Use letras ou números.'],
+	[/^prefix too short/, 'Prefixo curto demais: use ao menos 2 letras ou números.'],
+	[/^rule not found/, 'Regra não encontrada. Talvez já tenha sido excluída; recarregue a página.'],
+	[/^Duplicate record/, 'Já existe um item igual aqui (mesmo nome, ou regra com o mesmo tipo e padrão).'],
 	[/^category is archived/, 'A categoria está arquivada. Desarquive para editar o orçado.'],
 	[/^group is archived/, 'O grupo está arquivado.'],
 	[/^(category|group) not found/, 'Não encontrado. Talvez já tenha sido excluído; recarregue a página.'],

@@ -5,17 +5,18 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { formatCents, formatBRL } from '@/lib/money'
 import { formatDateBR } from '@/lib/dates'
-import { categoryIndex, reimbursableCents, listTotals, toSignedCents, sameKey } from '@/lib/transactions'
+import { categoryIndex, reimbursableCents, listTotals, toSignedCents, sameKey, isAuto, suggestionLabel } from '@/lib/transactions'
 import { CategorySelect } from '@/components/category-select'
 import { Notice, inputClass, buttonClass, primaryButtonClass, iconButtonClass, signedClass } from '@/components/ui'
 import { MoneyInput } from '@/components/money-input'
 import { Modal } from '@/components/modal'
 import { GroupedView } from './grouped-view'
-import { createTransaction, updateTransaction, deleteTransaction, categorizeTransactions } from './actions'
+import { createTransaction, updateTransaction, deleteTransaction, categorizeTransactions, autoCategorize } from './actions'
 
-export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, view, pendingCount, today }) {
+export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, view, pendingCount, autoCount, today }) {
 	const router = useRouter()
 	const [error, setError] = useState(null)
+	const [info, setInfo] = useState(null)
 	const [selected, setSelected] = useState(() => new Set())
 	const [bulkCategory, setBulkCategory] = useState(null)
 	const [dialog, setDialog] = useState(null) // { mode: 'create' | 'edit' | 'reimburse', tx? }
@@ -60,6 +61,18 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 		setSelected(new Set(selectable.filter((t) => sameKey(t) === key).map((t) => t.id)))
 	}
 
+	function runAuto() {
+		startTransition(async () => {
+			const result = await autoCategorize(year, month)
+			if (!result.ok) return setError(result.error)
+			setError(null)
+			const r = result.data
+			setInfo(r.applied
+				? `${r.applied} lançamento(s) classificado(s) pelo histórico (veja em Automáticos). ${r.suggested} com sugestão e ${r.none} sem histórico continuam pendentes.`
+				: `Nenhum pendente com histórico suficiente para classificar sozinho. ${r.suggested} têm sugestão.`)
+		})
+	}
+
 	async function applyBulk() {
 		if (await run(() => categorizeTransactions([...selected], bulkCategory))) setSelected(new Set())
 	}
@@ -70,6 +83,7 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 	return (
 		<div className={pending ? 'opacity-70 transition-opacity' : ''} aria-busy={pending}>
 			{error && <Notice onClose={() => setError(null)}>{error}</Notice>}
+			{info && <Notice kind="success" onClose={() => setInfo(null)}>{info}</Notice>}
 
 			<div className="mb-3 flex flex-wrap items-center gap-2">
 				<button
@@ -86,7 +100,7 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 					{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.archivedAt ? ' (arquivada)' : ''}</option>)}
 				</select>
 				<div className="flex rounded-lg border border-line bg-surface p-0.5 text-sm">
-					{[[null, 'Todos'], ['pendentes', 'Pendentes'], ['ignorados', 'Ignorados']].map(([value, label]) => (
+					{[[null, 'Todos'], ['pendentes', 'Pendentes'], ['automaticos', 'Automáticos'], ['ignorados', 'Ignorados']].map(([value, label]) => (
 						<button
 							key={label}
 							type="button"
@@ -96,6 +110,9 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 							{label}
 							{value === 'pendentes' && pendingCount > 0 && (
 								<span className={`ml-1.5 rounded-full px-1.5 text-xs ${filter === value ? 'bg-white/25' : 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100'}`}>{pendingCount}</span>
+							)}
+							{value === 'automaticos' && autoCount > 0 && (
+								<span className={`ml-1.5 rounded-full px-1.5 text-xs ${filter === value ? 'bg-white/25' : 'bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-100'}`} title="Classificados sozinhos, ainda não confirmados">{autoCount}</span>
 							)}
 						</button>
 					))}
@@ -114,6 +131,11 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 						</button>
 					))}
 				</div>
+				{pendingCount > 0 && (
+					<button type="button" className={buttonClass} onClick={runAuto} disabled={pending} title="Classifica sozinho as descrições que você já classificou 2 vezes ou mais, sempre na mesma categoria (e as regras que classificam)">
+						Classificar pelo histórico
+					</button>
+				)}
 				{checking.length === 0 && <span className="text-sm text-muted">Cadastre uma conta corrente em <Link href="/contas" className="underline">Contas</Link> para lançar.</span>}
 			</div>
 
@@ -162,6 +184,7 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 								original={t.reimbursesId ? txById.get(t.reimbursesId) : null}
 								account={accountById.get(t.accountId)}
 								category={t.categoryId ? categories.get(t.categoryId) : null}
+								suggestion={suggestionLabel(t.suggestion, categories)}
 								groups={groups}
 								selected={selected.has(t.id)}
 								onToggle={() => toggle(t.id)}
@@ -225,7 +248,7 @@ function TotalsLine({ count, totals }) {
 	)
 }
 
-function TransactionRow({ tx, original, account, category, groups, selected, onToggle, onSelectSame, onCategory, onEdit, onReimburse, onIgnore, onDelete }) {
+function TransactionRow({ tx, original, account, category, suggestion, groups, selected, onToggle, onSelectSame, onCategory, onEdit, onReimburse, onIgnore, onDelete }) {
 	const ignored = Boolean(tx.ignoredAt)
 	const isReimbursement = Boolean(tx.reimbursesId)
 	const canReimburse = !ignored && reimbursableCents(tx) > 0 && Boolean(tx.categoryId)
@@ -260,6 +283,19 @@ function TransactionRow({ tx, original, account, category, groups, selected, onT
 				{isReimbursement
 					? <span className="text-muted" title="O reembolso usa a categoria da despesa">{category ? category.name : '—'}</span>
 					: <CategorySelect groups={groups} value={tx.categoryId} onChange={onCategory} label={`Categoria de ${tx.description}`} className="max-w-56 py-1" />}
+				{!isReimbursement && isAuto(tx) && (
+					<div className="mt-0.5 text-xs">
+						<span className="rounded bg-sky-50 px-1.5 text-sky-800 dark:bg-sky-950 dark:text-sky-200" title={tx.categorySource === 'RULE' ? 'Classificado por regra' : 'Classificado pelo histórico'}>
+							auto{tx.categorySource === 'RULE' ? ' · regra' : ''}
+						</span>
+						<button type="button" onClick={() => onCategory(tx.categoryId)} className="ml-1 text-muted underline hover:text-foreground">confirmar</button>
+					</div>
+				)}
+				{!isReimbursement && !tx.categoryId && suggestion && !ignored && (
+					<button type="button" onClick={() => onCategory(tx.suggestion.categoryId)} className="mt-0.5 block text-left text-xs text-muted hover:text-foreground" title="Usar a sugestão">
+						sugestão: <span className="underline">{suggestion}</span>
+					</button>
+				)}
 			</td>
 			<td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${signedClass(tx.amountCents)}`}>
 				{formatCents(tx.amountCents)}

@@ -215,6 +215,9 @@ export const transactions = pgTable('transactions', {
   cashMonth: smallint('cash_month').notNull(),
 
   categoryId: uuid('category_id').references(() => categories.id),
+  // Quem deu a categoria: MANUAL (o usuário; só estes ensinam o histórico), RULE (regra explícita) ou HISTORY
+  // (histórico). Vazio quando está sem categoria. Confirmar um automático o torna MANUAL.
+  categorySource: varchar('category_source', { length: 10 }),
   installmentNumber: smallint('installment_number'),
   installmentTotal: smallint('installment_total'),
   cardLast4: varchar('card_last4', { length: 4 }),
@@ -238,6 +241,7 @@ export const transactions = pgTable('transactions', {
   importBatchIdx: index('transactions_import_batch_idx').on(table.importBatchId),
   userNormIdx: index('transactions_user_description_norm_idx').on(table.userId, table.descriptionNorm),
   accountDedupUq: uniqueIndex('transactions_account_dedup_uq').on(table.accountId, table.dedupHash),
+  categorySourceCk: check('transactions_category_source_ck', sql`(${table.categoryId} is null) = (${table.categorySource} is null) and (${table.categorySource} is null or ${table.categorySource} in ('MANUAL', 'RULE', 'HISTORY'))`),
   importCk: check('transactions_import_ck', sql`(${table.source} = 'IMPORT') = (${table.dedupHash} is not null and ${table.importBatchId} is not null)`),
   amountCk: check('transactions_amount_ck', sql`${table.amountCents} <> 0`),
   cashMonthCk: check('transactions_cash_month_ck', sql`${table.cashMonth} between 1 and 12`),
@@ -246,6 +250,28 @@ export const transactions = pgTable('transactions', {
   sourceCk: check('transactions_source_ck', sql`${table.source} in ('MANUAL', 'IMPORT')`),
   noteCk: check('transactions_note_ck', sql`${table.note} is null or length(trim(${table.note})) > 0`),
   notSelfCk: check('transactions_reimburses_self_ck', sql`${table.reimbursesId} is null or ${table.reimbursesId} <> ${table.id}`)
+}))
+
+/**
+ * CATEGORIZATION RULES
+ * Regra explícita do usuário: descrição normalizada exata (EXACT) ou prefixo (PREFIX) → categoria.
+ * mode AUTO classifica sozinho; SUGGEST só sugere. O histórico (lançamentos classificados à mão) é calculado na
+ * hora e não fica aqui. Some junto com a categoria.
+ */
+export const categorizationRules = pgTable('categorization_rules', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  matchType: varchar('match_type', { length: 10 }).notNull(),
+  pattern: varchar('pattern', { length: 200 }).notNull(),
+  categoryId: uuid('category_id').notNull().references(() => categories.id, { onDelete: 'cascade' }),
+  mode: varchar('mode', { length: 10 }).notNull(),
+
+  ...timestamps
+}, (table) => ({
+  userTypePatternUq: uniqueIndex('categorization_rules_user_type_pattern_uq').on(table.userId, table.matchType, table.pattern),
+  matchTypeCk: check('categorization_rules_match_type_ck', sql`${table.matchType} in ('EXACT', 'PREFIX')`),
+  modeCk: check('categorization_rules_mode_ck', sql`${table.mode} in ('AUTO', 'SUGGEST')`),
+  patternCk: check('categorization_rules_pattern_ck', sql`length(trim(${table.pattern})) > 0`)
 }))
 
 /**

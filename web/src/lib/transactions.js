@@ -100,3 +100,20 @@ export function groupBySameKey(transactions) {
 	return [...groups.values()].sort((a, b) =>
 		(b.pendingCount > 0) - (a.pendingCount > 0) || b.count - a.count || Math.abs(b.totalCents) - Math.abs(a.totalCents) || a.key.localeCompare(b.key))
 }
+
+/** Classificado sozinho (regra ou histórico) e ainda não confirmado. */
+export function isAuto(tx) {
+	return tx.categorySource === 'RULE' || tx.categorySource === 'HISTORY'
+}
+
+/**
+ * Texto da sugestão de categoria: "Restaurantes (4 de 6 vezes)" ou "Compras (regra)".
+ * @param {{ categoryId: string, source: string, count: number|null, total: number|null }|null} suggestion
+ * @param {Map<string, { name: string }>} categories categoryIndex(groups)
+ */
+export function suggestionLabel(suggestion, categories) {
+	const name = suggestion ? categories.get(suggestion.categoryId)?.name : null
+	if (!name) return null
+	if (suggestion.source === 'RULE') return `${name} (regra)`
+	return `${name} (${suggestion.count} de ${suggestion.total} ${suggestion.total === 1 ? 'vez' : 'vezes'})`
+}

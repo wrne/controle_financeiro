@@ -7,6 +7,8 @@ import { cashMonthOfDate } from '../../transactions/transaction-rules.js'
 import { isMonthClosedRepo } from '../../months/repositories/months-repository.js'
 import { parseItauInvoice, InvoiceFormatError } from '../itau-invoice.js'
 import { readFirstSheetRows } from '../xlsx-rows.js'
+import { decideForKeys, autoCategorize } from '../../categorization/services/categorization-services.js'
+import { summarizeDecisions } from '../../categorization/categorize-calc.js'
 import { withHashes, planImport, summarizeLines, checkTotals, dueDateMatches } from '../import-plan.js'
 import {
 	findPeriodRepo, findExistingHashesRepo, getPeriodImportedRepo, executeImportRepo,
@@ -98,8 +100,15 @@ function summary(file, a) {
 	}
 }
 
+/** Quantas linhas novas seriam classificadas sozinhas, quantas com sugestão e quantas sem nada. */
+async function previewCategorization(lines) {
+	const decisions = await decideForKeys(lines.map((l) => l.descriptionNorm))
+	return summarizeDecisions(lines.map((l) => decisions.get(l.descriptionNorm)))
+}
+
 export async function previewImport(file, { accountId }) {
-	return summary(file, await analyze(file, accountId))
+	const a = await analyze(file, accountId)
+	return { ...summary(file, a), categorization: await previewCategorization(a.plan.toInsert) }
 }
 
 /**
@@ -117,7 +126,7 @@ export async function importInvoice(file, { accountId, removeMissing = false }) 
 
 	const base = summary(file, a)
 	if (!a.plan.toInsert.length && !removable.length) {
-		return { ...base, batch: null, insertedCount: 0, removedCount: 0 }
+		return { ...base, batch: null, insertedCount: 0, removedCount: 0, categorization: { auto: 0, suggested: 0, none: 0, applied: 0 } }
 	}
 
 	const result = await executeImportRepo({
@@ -135,8 +144,11 @@ export async function importInvoice(file, { accountId, removeMissing = false }) 
 		lines: a.plan.toInsert,
 		removeIds: removable.map((m) => m.id)
 	})
+	// Linhas novas entram pendentes; as conhecidas (histórico ou regra AUTO) são classificadas na hora.
+	const categorization = await autoCategorize({ importBatchId: result.batchId })
 	return {
 		...base,
+		categorization,
 		periodId: result.period.id,
 		batch: await getBatchRepo(result.batchId),
 		insertedCount: result.insertedCount,

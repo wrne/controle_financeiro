@@ -16,6 +16,7 @@ export const transactionColumns = {
 	cashYear: transactions.cashYear,
 	cashMonth: transactions.cashMonth,
 	categoryId: transactions.categoryId,
+	categorySource: transactions.categorySource,
 	installmentNumber: transactions.installmentNumber,
 	installmentTotal: transactions.installmentTotal,
 	cardLast4: transactions.cardLast4,
@@ -42,7 +43,7 @@ async function currentUserId() {
 	return (await getStorage()).userId
 }
 
-export async function listTransactionsRepo({ year, month, accountId, categoryId, periodId, pending, ignored, limit = 500, offset = 0 } = {}) {
+export async function listTransactionsRepo({ year, month, accountId, categoryId, periodId, pending, ignored, auto, limit = 500, offset = 0 } = {}) {
 	const conditions = []
 	if (year !== undefined) conditions.push(eq(transactions.cashYear, year))
 	if (month !== undefined) conditions.push(eq(transactions.cashMonth, month))
@@ -51,6 +52,8 @@ export async function listTransactionsRepo({ year, month, accountId, categoryId,
 	if (periodId) conditions.push(eq(transactions.periodId, periodId))
 	if (pending !== undefined) conditions.push(pending ? isNull(transactions.categoryId) : isNotNull(transactions.categoryId))
 	if (ignored !== undefined) conditions.push(ignored ? isNotNull(transactions.ignoredAt) : isNull(transactions.ignoredAt))
+	// auto: classificados por regra ou histórico e ainda não confirmados.
+	if (auto !== undefined) conditions.push(auto ? inArray(transactions.categorySource, ['RULE', 'HISTORY']) : or(isNull(transactions.categorySource), eq(transactions.categorySource, 'MANUAL')))
 
 	return db.select(withReimbursed(await currentUserId())).from(transactions)
 		.where(await applyUserFilter(transactions, conditions.length ? and(...conditions) : null))
@@ -91,16 +94,16 @@ export async function updateTransactionRepo(id, data) {
 		await tx.update(transactions).set({ ...data, updatedAt: new Date() })
 			.where(await applyUserFilter(transactions, eq(transactions.id, id)))
 		if (data.categoryId !== undefined) {
-			await tx.update(transactions).set({ categoryId: data.categoryId, updatedAt: new Date() })
+			await tx.update(transactions).set({ categoryId: data.categoryId, categorySource: data.categorySource ?? null, updatedAt: new Date() })
 				.where(await applyUserFilter(transactions, eq(transactions.reimbursesId, id)))
 		}
 	})
 	return getTransactionByIdRepo(id)
 }
 
-/** Põe a categoria (ou null = pendente) em vários lançamentos e nos reembolsos ligados a eles. */
+/** Põe a categoria (ou null = pendente) em vários lançamentos e nos reembolsos ligados a eles. Conta como manual. */
 export async function categorizeRepo(ids, categoryId) {
-	const rows = await db.update(transactions).set({ categoryId, updatedAt: new Date() })
+	const rows = await db.update(transactions).set({ categoryId, categorySource: categoryId ? 'MANUAL' : null, updatedAt: new Date() })
 		.where(await applyUserFilter(transactions, or(inArray(transactions.id, ids), inArray(transactions.reimbursesId, ids))))
 		.returning({ id: transactions.id })
 	return rows.length

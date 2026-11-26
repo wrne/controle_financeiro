@@ -7,7 +7,8 @@ import { usePathname } from 'next/navigation'
 const ITEMS = [
 	{ href: '/contas', label: 'Contas', hint: 'Conta corrente e cartões' },
 	{ href: '/categorias', label: 'Categorias', hint: 'Grupos e categorias' },
-	{ href: '/faturas', label: 'Faturas', hint: 'Faturas do cartão e importação' }
+	{ href: '/faturas', label: 'Faturas', hint: 'Faturas do cartão e importação' },
+	{ href: '/regras', label: 'Regras', hint: 'Classificação automática' }
 ]
 
 /** Botão "Configurações" com os cadastros. Fecha ao escolher, ao clicar fora ou com Esc. */

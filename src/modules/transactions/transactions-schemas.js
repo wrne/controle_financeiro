@@ -46,6 +46,7 @@ export const transactionFilters = z.object({
 	periodId: uuid.optional(),
 	pending: queryBoolean.optional(),
 	ignored: queryBoolean.optional(),
+	auto: queryBoolean.optional(),
 	limit: z.coerce.number().int().min(1).max(1000).default(500),
 	offset: z.coerce.number().int().min(0).default(0)
 }).refine((f) => f.month === undefined || f.year !== undefined, { message: 'month requires year', path: ['month'] })

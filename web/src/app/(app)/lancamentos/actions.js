@@ -79,3 +79,8 @@ export async function categorizeTransactions(ids, categoryId) {
 		return api('/transactions/categorize', { method: 'PUT', body: { ids: ids.map(assertUuid), categoryId: optionalUuid(categoryId) } })
 	})
 }
+
+/** Classifica sozinho os pendentes do mês de caixa (histórico e regras AUTO). Sugestões continuam pendentes. */
+export async function autoCategorize(year, month) {
+	return done(() => api('/transactions/auto-categorize', { method: 'POST', body: { year: assertInt(year, 2000, 2100), month: assertInt(month, 1, 12) } }))
+}

@@ -61,7 +61,7 @@ async function run() {
 	const updated = await db.transaction(async (tx) => {
 		let n = 0
 		for (const [categoryId, ids] of byCategory) {
-			const rows = await tx.update(transactions).set({ categoryId, updatedAt: new Date() })
+			const rows = await tx.update(transactions).set({ categoryId, categorySource: 'MANUAL', updatedAt: new Date() })
 				.where(and(eq(transactions.userId, user.id), inArray(transactions.id, ids), isNull(transactions.categoryId)))
 				.returning({ id: transactions.id })
 			n += rows.length

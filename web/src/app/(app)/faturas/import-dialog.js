@@ -152,6 +152,15 @@ export function ImportDialog({ cards, onClose }) {
 							<span className="font-medium">{p.newCount} nova(s)</span>
 							{p.duplicateCount > 0 && <span className="text-muted">, {p.duplicateCount} já importada(s) (serão puladas)</span>}
 						</dd>
+						{p.newCount > 0 && p.categorization && (
+							<>
+								<dt className="text-muted">Classificação</dt>
+								<dd>
+									{p.categorization.auto} sozinha(s) pelo histórico ou regra, {p.categorization.suggested} com sugestão, {p.categorization.none} sem histórico
+									<div className="text-xs text-muted">As classificadas sozinhas ficam em Lançamentos → Automáticos para revisar.</div>
+								</dd>
+							</>
+						)}
 					</dl>
 
 					{!p.dueDateMatches && (
@@ -229,10 +238,15 @@ function ImportResult({ result: r, onClose }) {
 			) : (
 				<Notice kind="success">Nada novo: todas as linhas já estavam importadas.</Notice>
 			)}
-			<p className="text-muted">Os lançamentos novos entram sem categoria (pendentes) e ficam fora do realizado até serem classificados.</p>
+			<p className="text-muted">
+				{r.categorization?.applied
+					? `${r.categorization.applied} já entraram classificados pelo histórico ou por regra (revise em Automáticos). Os outros ficam pendentes, ${r.categorization.suggested} com sugestão, e não entram no realizado até serem classificados.`
+					: 'Os lançamentos novos entram sem categoria (pendentes) e ficam fora do realizado até serem classificados.'}
+			</p>
 			<div className="flex justify-end gap-2">
 				<button type="button" className={buttonClass} onClick={onClose}>Fechar</button>
-				{r.insertedCount > 0 && <Link href={`/lancamentos?${month}&filtro=pendentes&visao=agrupado`} className={primaryButtonClass}>Classificar</Link>}
+				{r.categorization?.applied > 0 && <Link href={`/lancamentos?${month}&filtro=automaticos&visao=agrupado`} className={buttonClass}>Revisar automáticos</Link>}
+				{r.insertedCount > (r.categorization?.applied ?? 0) && <Link href={`/lancamentos?${month}&filtro=pendentes&visao=agrupado`} className={primaryButtonClass}>Classificar</Link>}
 			</div>
 		</div>
 	)

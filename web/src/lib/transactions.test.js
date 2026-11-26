@@ -74,3 +74,17 @@ test('sameKey e groupBySameKey: agrupa pela descrição normalizada', async () =
 	])
 	assert.equal(groups[0].label, 'Dl          *Uberridessao Paulobra')
 })
+
+test('isAuto e suggestionLabel', async () => {
+	const { isAuto, suggestionLabel } = await import('./transactions.js')
+	assert.equal(isAuto({ categorySource: 'HISTORY' }), true)
+	assert.equal(isAuto({ categorySource: 'RULE' }), true)
+	assert.equal(isAuto({ categorySource: 'MANUAL' }), false)
+	assert.equal(isAuto({ categorySource: null }), false)
+	const cats = new Map([['r', { name: 'Restaurantes' }], ['c', { name: 'Compras' }]])
+	assert.equal(suggestionLabel({ categoryId: 'r', source: 'HISTORY', count: 4, total: 6 }, cats), 'Restaurantes (4 de 6 vezes)')
+	assert.equal(suggestionLabel({ categoryId: 'r', source: 'HISTORY', count: 1, total: 1 }, cats), 'Restaurantes (1 de 1 vez)')
+	assert.equal(suggestionLabel({ categoryId: 'c', source: 'RULE', count: null, total: null }, cats), 'Compras (regra)')
+	assert.equal(suggestionLabel({ categoryId: 'x', source: 'RULE' }, cats), null)
+	assert.equal(suggestionLabel(null, cats), null)
+})

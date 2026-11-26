@@ -1,5 +1,5 @@
 import { db } from '../../../infra/db/database-connection.js'
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { closedMonths, transactions } from '../../../infra/db/schemas.js'
 import { applyUserFilter } from '../../../infra/repositories/_base-repository.js'
 
@@ -41,4 +41,13 @@ export async function getClosedMonthsRepo(year) {
 		.where(await applyUserFilter(closedMonths, eq(closedMonths.year, year)))
 		.orderBy(asc(closedMonths.month))
 	return rows.map((r) => r.month)
+}
+
+/** Classificados automaticamente (regra ou histórico) e ainda não confirmados, por mês do ano: [{ month, count }]. */
+export async function getAutoByMonthRepo(year) {
+	return db.select({ month: transactions.cashMonth, count: sql`count(*)`.mapWith(Number) }).from(transactions)
+		.where(await applyUserFilter(transactions, and(
+			eq(transactions.cashYear, year), isNull(transactions.ignoredAt), inArray(transactions.categorySource, ['RULE', 'HISTORY'])
+		)))
+		.groupBy(transactions.cashMonth)
 }
