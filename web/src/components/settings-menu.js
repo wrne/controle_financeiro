@@ -10,13 +10,15 @@ const ITEMS = [
 	{ href: '/faturas', label: 'Faturas', hint: 'Faturas do cartão e importação' },
 	{ href: '/regras', label: 'Regras', hint: 'Classificação automática' }
 ]
+const ADMIN_ITEMS = [{ href: '/usuarios', label: 'Usuários', hint: 'Convites de cadastro' }]
 
 /** Botão "Configurações" com os cadastros. Fecha ao escolher, ao clicar fora ou com Esc. */
-export function SettingsMenu() {
+export function SettingsMenu({ isAdmin = false }) {
+	const items = isAdmin ? [...ITEMS, ...ADMIN_ITEMS] : ITEMS
 	const [open, setOpen] = useState(false)
 	const ref = useRef(null)
 	const pathname = usePathname()
-	const active = ITEMS.some((item) => pathname.startsWith(item.href))
+	const active = items.some((item) => pathname.startsWith(item.href))
 
 	useEffect(() => {
 		if (!open) return
@@ -43,7 +45,7 @@ export function SettingsMenu() {
 			</button>
 			{open && (
 				<div role="menu" className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
-					{ITEMS.map((item) => (
+					{items.map((item) => (
 						<Link
 							key={item.href}
 							href={item.href}

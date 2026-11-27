@@ -56,3 +56,11 @@ export async function getRolebyUser(login){
 	}	
 
 }
+
+
+export async function getProfileByLogin(login){
+
+	const result = await db.select({ name: users.name, login: users.login, role: users.role }).from(users).where(eq(users.login, login))
+	return result[0]
+
+}

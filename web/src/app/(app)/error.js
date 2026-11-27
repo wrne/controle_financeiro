@@ -1,7 +1,14 @@
 'use client'
 
-// Falha ao carregar uma tela (ex.: API fora do ar). O detalhe não é mostrado.
-export default function AppError({ reset }) {
+import { useEffect } from 'react'
+
+// Falha ao carregar uma tela (ex.: API fora do ar). O detalhe não é mostrado na tela, só no console do navegador
+// (para diagnóstico; a mensagem que chega aqui já vem sem dados sensíveis do servidor).
+export default function AppError({ error, reset }) {
+	useEffect(() => {
+		console.error('Falha ao carregar a tela:', error)
+	}, [error])
+
 	return (
 		<div className="rounded-xl border border-line bg-surface p-6">
 			<h1 className="mb-2 text-lg font-semibold">Não foi possível carregar esta tela</h1>

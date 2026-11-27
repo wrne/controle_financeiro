@@ -13,3 +13,15 @@ export const loginLimiter = rateLimit({
 	legacyHeaders: false,
 	handler: (req, res) => res.error(429, new AppError(429, 'Too many login attempts. Try again later.'), 'Too many requests')
 })
+
+/**
+ * Limita tentativas de cadastro com convite: 10 falhas por IP a cada 15 minutos (contra quem tenta adivinhar códigos).
+ */
+export const registerLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	limit: 10,
+	skipSuccessfulRequests: true,
+	standardHeaders: 'draft-7',
+	legacyHeaders: false,
+	handler: (req, res) => res.error(429, new AppError(429, 'Too many registration attempts. Try again later.'), 'Too many requests')
+})

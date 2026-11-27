@@ -1,5 +1,7 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
+import { unstable_rethrow } from 'next/navigation'
+import { api } from '@/lib/api'
 import { getSessionUser } from '@/lib/session'
 import { NavLinks } from '@/components/nav-links'
 import { SettingsMenu } from '@/components/settings-menu'
@@ -23,11 +25,21 @@ export default function AppLayout({ children }) {
 	)
 }
 
+// Perfil do usuário (só para mostrar o menu de admin; quem autoriza é o backend).
+async function currentRole() {
+	try {
+		return (await api('/me'))?.role ?? null
+	} catch (error) {
+		unstable_rethrow(error)
+		return null
+	}
+}
+
 async function UserMenu() {
-	const user = await getSessionUser()
+	const [user, role] = await Promise.all([getSessionUser(), currentRole()])
 	return (
 		<div className="flex items-center gap-3 text-sm">
-			<SettingsMenu />
+			<SettingsMenu isAdmin={role === 'admin'} />
 			<span className="text-muted">{user?.login}</span>
 			<form action={logout}>
 				<button type="submit" className="rounded-md border border-line px-3 py-1 hover:bg-background">Sair</button>

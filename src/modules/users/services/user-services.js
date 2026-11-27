@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { createUser, getPasswordByLogin, getuserIdByLogin} from '../repositories/user-repository.js'
+import { createUser, getPasswordByLogin, getuserIdByLogin, getProfileByLogin } from '../repositories/user-repository.js'
 import AuthUtils from "../../../utils/auth-utils.js"
 import { AppError } from '../../../utils/app-error.js'
 import { logInfo } from '../../../utils/logger.js';
@@ -47,4 +47,11 @@ export async function authUser({login, password}){
 
 export async function getUserId(login){
 	return await getuserIdByLogin(login)
+}
+
+/** Nome, login e perfil do usuário logado (sem senha). */
+export async function getMe(login){
+	const profile = await getProfileByLogin(login)
+	if (!profile) throw new AppError(404, 'user not found')
+	return profile
 }

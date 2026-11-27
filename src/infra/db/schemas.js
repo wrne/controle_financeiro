@@ -38,6 +38,26 @@ export const users = pgTable('Users', {
 }))
 
 /**
+ * INVITES
+ * Convite de cadastro gerado por um admin: vale 24 horas e um cadastro só. Guarda só o hash (SHA-256) do código,
+ * que aparece uma vez para o admin. Usado = used_at e used_by preenchidos juntos.
+ */
+export const invites = pgTable('invites', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  codeHash: varchar('code_hash', { length: 64 }).notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  usedBy: uuid('used_by').references(() => users.id),
+
+  ...timestamps
+}, (table) => ({
+  codeHashUq: uniqueIndex('invites_code_hash_uq').on(table.codeHash),
+  createdByIdx: index('invites_created_by_idx').on(table.createdBy),
+  usedCk: check('invites_used_ck', sql`(${table.usedAt} is null) = (${table.usedBy} is null)`)
+}))
+
+/**
  * ACCOUNTS
  * type: 1 = conta corrente, 2 = cartão de crédito. Cartão tem dia de fechamento e de vencimento
  * (fixos no mês; em mês mais curto vale o último dia). Conta corrente não tem esses dias.

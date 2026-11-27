@@ -1,4 +1,4 @@
-import {newUser, authUser} from "../services/user-services.js"
+import {newUser, authUser, getMe} from "../services/user-services.js"
 import { logInfo } from '../../../utils/logger.js';
 
 export async function newUserController(req, res) {
@@ -27,6 +27,20 @@ export async function authUserController(req, res) {
 	} catch (error) {
 
 		res.error(401, error, `User autentication failed`)
+
+	}
+
+}
+
+export async function meController(req, res) {
+
+	try {
+
+		res.success(await getMe(req.user), 'consult proceed successful.')
+
+	} catch (error) {
+
+		res.error(400, error, 'Failure on getting user')
 
 	}
 

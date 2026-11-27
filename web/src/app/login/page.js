@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import Link from 'next/link'
 import { safeNextPath } from '@/lib/auth-token'
 import { LoginForm } from './login-form'
 
@@ -13,6 +14,9 @@ export default function LoginPage({ searchParams }) {
 				<Suspense fallback={<LoginForm next="/" expired={false} />}>
 					<LoginFormWithParams searchParams={searchParams} />
 				</Suspense>
+				<p className="mt-4 text-center text-sm text-muted">
+					Recebeu um convite? <Link href="/cadastro" className="underline">Criar conta</Link>
+				</p>
 			</div>
 		</main>
 	)

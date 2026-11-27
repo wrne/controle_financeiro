@@ -4,7 +4,7 @@ import { SESSION_COOKIE, readToken } from '@/lib/auth-token'
 // Proxy do navegador para o backend: /api/<caminho> → API_URL/<caminho>, com o token do cookie httpOnly.
 // Rotas públicas do backend (login, docs) não passam por aqui.
 
-const BLOCKED = new Set(['login', 'docs', 'newUser'])
+const BLOCKED = new Set(['login', 'register', 'docs', 'newUser'])
 
 function json(status, message) {
 	return NextResponse.json({ status, message, error: message }, { status })

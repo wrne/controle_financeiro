@@ -4,7 +4,7 @@ import { SESSION_COOKIE, readToken } from '@/lib/auth-token'
 // Checagem otimista: sem sessão válida, vai para o login; logado, não vê a tela de login.
 // Lê só o cookie (sem chamar a API). A autorização de verdade é feita pelo backend.
 
-const PUBLIC_PATHS = ['/login']
+const PUBLIC_PATHS = ['/login', '/cadastro']
 
 export function proxy(request) {
 	const { pathname, search } = request.nextUrl

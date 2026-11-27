@@ -105,7 +105,7 @@ Em `web/` (front):
    ```bash
    npm run set-password -- admin
    ```
-   Os demais usuários são criados com `POST /newUser` (logado como admin).
+   Os demais usuários se cadastram sozinhos com um convite gerado pelo admin (Configurações → Usuários, ou `POST /invites`). `POST /newUser` continua disponível para o admin.
 5. Opcional: `npm run seed -- <login>` (precisa dos arquivos de `dados/`, que ficam fora do git).
 6. `npm run dev` na raiz e em `web/`. Acesse `http://localhost:3002`.
 
@@ -209,7 +209,8 @@ As mensagens da API são em inglês (para quem integra). O front as traduz em `w
 
 | Módulo | Responsabilidade | Rotas |
 |---|---|---|
-| users | login, criação de usuário (admin) | `POST /login` (público), `POST /newUser` |
+| users | login, usuário logado, criação de usuário (admin) | `POST /login` (público), `GET /me`, `POST /newUser` |
+| invites | convites de cadastro (admin) e cadastro público com convite | `/invites`, `DELETE /invites/:id`, `POST /register` (público) |
 | accounts | contas corrente (1) e cartão (2), arquivamento | `/accounts`, `/accounts/:id` |
 | category-groups | grupos (RECEITA ou DESPESA com classe do Resultado) | `/category-groups`, `/category-groups/:id` |
 | categories | categorias (grupo, ordem, arquivamento) | `/categories`, `/categories/:id` |
@@ -267,6 +268,8 @@ erDiagram
 
 **`Users`**: `id`, `name`, `password` (hash scrypt + salt), `role` (`admin` ou `user`), `login` (único).
 
+**`invites`**: convite de cadastro: `created_by` (admin), `code_hash` (SHA-256 do código, único; o código aparece uma vez), `expires_at` (24 h, calculado no banco), `used_at` e `used_by` (juntos; check). Não tem `user_id`: o filtro é pelo admin que gerou.
+
 **`accounts`**: `name`, `type` (1 corrente, 2 cartão; não muda depois de criada), `closing_day` e `due_day` (só no cartão, entre 1 e 31 e diferentes entre si; em mês curto vale o último dia), `archived_at`.
 
 **`category_groups`**: `name` (único por usuário), `kind` (`RECEITA` ou `DESPESA`), `result_class` (receita: vazio; despesa: `TRABALHO`, `BASICO` ou `INVESTIMENTO`), `sort_order`, `archived_at`.
@@ -316,7 +319,7 @@ erDiagram
 - Fluxo: editar `src/infra/db/schemas.js` → `npm run generate` → revisar o SQL gerado → `npm run migrate`.
 - O drizzle-kit pergunta de forma interativa quando uma mudança remove e cria colunas ao mesmo tempo ("é renomeação?"). Para não travar, gere em **dois passos**: primeiro só as remoções, depois só as criações.
 - Dados existentes que violariam um check novo são ajustados com um `UPDATE` escrito à mão no SQL, antes do check (ex.: 0011, 0012 e 0013).
-- Histórico: 0007/0008 (grupos, categorias, `budget_items`), 0009 (comentários), 0010/0011 (contas, faturas e lançamentos refeitos, meses fechados), 0012 (importação), 0013 (regras e `category_source`), 0014 (recorrentes).
+- Histórico: 0007/0008 (grupos, categorias, `budget_items`), 0009 (comentários), 0010/0011 (contas, faturas e lançamentos refeitos, meses fechados), 0012 (importação), 0013 (regras e `category_source`), 0014 (recorrentes), 0015 (convites).
 
 ---
 
@@ -454,6 +457,32 @@ sequenceDiagram
 
 Sem refresh token: o usuário entra de novo a cada hora. "Sair" apaga o cookie no Next.
 
+### Cadastro com convite
+
+```mermaid
+sequenceDiagram
+  participant Ad as Admin
+  participant P as Pessoa
+  participant N as Next
+  participant A as API
+  Ad->>N: Configurações → Usuários → Gerar convite
+  N->>A: POST /invites
+  A-->>N: { code } (32 caracteres; o banco guarda o hash; 24 h)
+  Ad->>P: envia o link /cadastro?convite=…
+  P->>N: /cadastro (público): nome, login, senha
+  N->>A: POST /register
+  Note over A: trava o convite (válido, não usado) → cria o usuário (perfil user) → marca usado
+  A-->>N: ok (ou 400 convite inválido / 409 login em uso)
+  N->>A: POST /login
+  N-->>P: Set-Cookie fin_session, entra
+```
+
+- Funções puras em `src/modules/invites/invite-code.js` (código aleatório de 24 bytes em base64url, hash, situação).
+- O convite é conferido **antes** do login, com `SELECT … FOR UPDATE`: quem não tem convite válido não descobre se um login existe, e dois cadastros simultâneos com o mesmo código não passam.
+- Login repetido desfaz a transação: o convite continua valendo.
+- Mesma mensagem para convite inexistente, vencido ou usado. Limite de 10 falhas por IP a cada 15 minutos (`registerLimiter`).
+- A página `/cadastro` usa `referrer: no-referrer`, para o código do link não vazar no cabeçalho `Referer`.
+
 ### Leitura e gravação numa tela
 
 ```mermaid
@@ -511,6 +540,8 @@ sequenceDiagram
 | `/categorias` | Configurações | grupos e categorias |
 | `/faturas` | Configurações | faturas por cartão, importações e desfazer, importar fatura |
 | `/regras` | Configurações | regras de classificação |
+| `/usuarios` | Configurações (só admin) | gerar convite (link e código, mostrados uma vez), lista com situação, revogar |
+| `/cadastro` | público (link no login) | cadastro com convite; depois entra direto |
 
 ### Padrões do Next 16 com `cacheComponents`
 
@@ -537,6 +568,7 @@ O mês e o ano escolhidos ficam no cookie `fin_periodo` (`YYYY-MM`, não sensív
 | `budget-grid.js` | totais da grade do orçamento na tela |
 | `transactions.js` | sinal do valor, opções de categoria, totais da lista, `sameKey`, `groupBySameKey`, `isAuto`, `suggestionLabel` |
 | `recurring.js` | dias do mês, rótulo do mês e campo `<input type="month">` da repetição |
+| `invites.js` | link do convite, leitura do código (puro ou do link), validação do formulário de cadastro |
 | `auth-token.js` | leitura do JWT sem verificar assinatura (checagem otimista), opções do cookie, `safeNextPath` |
 | `api-errors.js` | tradução das mensagens da API |
 
@@ -548,7 +580,8 @@ O mês e o ano escolhidos ficam no cookie `fin_periodo` (`YYYY-MM`, não sensív
 - JWT HS256, 1 hora, com payload `{ login }`. O `userId` é sempre buscado no banco.
 - **Nunca** gravar senha, token ou `Authorization` em log, nem imprimir `DATABASE_URL`, `SEGREDO_JWT` ou o `.env`.
 - Token só em cookie `httpOnly` (nunca em `localStorage`). O navegador não chama a API com o token.
-- O proxy `/api/*` do Next exige `Origin` igual ao do site em métodos que alteram dados (CSRF) e bloqueia `login`, `docs` e `newUser`.
+- O proxy `/api/*` do Next exige `Origin` igual ao do site em métodos que alteram dados (CSRF) e bloqueia `login`, `register`, `docs` e `newUser`.
+- Código do convite: só o hash no banco; o código não vai para o log (`code`, `inviteCode` e `convite` estão na lista de campos mascarados).
 - `helmet` com a política padrão, sem `upgrade-insecure-requests` (com a API em http local, essa diretiva quebrava o Swagger).
 - Dados pessoais (faturas, planilha, listas de categorias e orçamento) ficam em `dados/`, **fora do git**.
 - Limite de login atrás do Next: o backend vê todas as tentativas vindas do IP do servidor Next. O Next repassa `X-Forwarded-For`, mas o backend só usa esse cabeçalho com `TRUST_PROXY`, e isso só é seguro com um proxy reverso confiável na frente sobrescrevendo o cabeçalho. Decidir na hospedagem.
@@ -615,8 +648,6 @@ Novas melhorias:
 - **Visual, UX e identidade visual**: marca, paleta, tipografia, componentes consistentes, estados vazios e uso no celular.
 - **Gráficos e dashboard na página inicial**: orçado × realizado, evolução do Resultado, despesas por grupo e categoria.
 - **Tela de análises e insights**: comparativos entre meses, maiores gastos e estabelecimentos, categorias que mais extrapolam, tendências e alertas.
-
-Próxima: **cadastro de novos usuários** por uma tela, com opção na tela de login.
 
 Decisões pendentes:
 - **`household`**: decidir se a família vai compartilhar o orçamento. Hoje todo dado pertence a um usuário, e a mudança afeta o modelo de dados.

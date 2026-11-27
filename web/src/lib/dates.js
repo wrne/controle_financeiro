@@ -50,3 +50,13 @@ export function formatDateBR(iso) {
 	const [y, m, d] = iso.split('-')
 	return `${d}/${m}/${y}`
 }
+
+/** Instante (ISO com fuso) → "27/11/2026 14:05" em São Paulo. */
+export function formatDateTimeBR(value) {
+	const d = new Date(value)
+	if (Number.isNaN(d.getTime())) return ''
+	const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+		timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+	}).formatToParts(d).map((p) => [p.type, p.value]))
+	return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`
+}

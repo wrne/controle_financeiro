@@ -49,6 +49,9 @@ const KNOWN = [
 	[/^date must be in the month being launched/, 'A data precisa ser do mês que está sendo lançado.'],
 	[/^a recurring transaction stays in its month/, 'Lançamento que repete fica no seu mês: mude o dia, não o mês.'],
 	[/^month is closed; reopen it first/, 'O mês está fechado. Reabra o mês no Resultado antes.'],
+	[/^invite was already used/, 'O convite já foi usado: não dá para revogar.'],
+	[/^invite not found/, 'Convite não encontrado. Talvez já tenha sido revogado; recarregue a página.'],
+	[/^Route not allowed/, 'Só o administrador pode fazer isso.'],
 	[/^Validation failed/, 'Dados inválidos. Confira os campos.']
 ]
 

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c19b8022-5527-574b-ba7e-31eb1e43c0bb",
     "name": "Meu Controle Financeiro - API",
-    "description": "Collection da API REST (backend Node). Comece por Público → Login: o token (1h) é gravado em {{token}} e vai como Bearer em todas as outras.\n\nVariáveis da collection: baseUrl (padrão http://localhost:3001), login e password (preencha; não versione), year e month, e os ids preenchidos pelas criações (accountId, cardAccountId, groupId, categoryId, transactionId, periodId, importId, ruleId, recurringId).\n\nRespostas: { status, message, data, error }. Valores em centavos (inteiros, sufixo Cents). Documentação completa em {{baseUrl}}/docs.",
+    "description": "Collection da API REST (backend Node). Comece por Público → Login: o token (1h) é gravado em {{token}} e vai como Bearer em todas as outras.\n\nVariáveis da collection: baseUrl (padrão http://localhost:3001), login e password (preencha; não versione), year e month, e os ids preenchidos pelas criações (accountId, cardAccountId, groupId, categoryId, transactionId, periodId, importId, ruleId, recurringId, inviteId, inviteCode).\n\nRespostas: { status, message, data, error }. Valores em centavos (inteiros, sufixo Cents). Documentação completa em {{baseUrl}}/docs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -87,6 +87,132 @@
             }
           },
           "id": "b42c30ed-e09e-5fb5-b202-bc714654687a"
+        }
+      ]
+    },
+    {
+      "name": "Convites e cadastro",
+      "description": "O admin gera um convite (24 h, uso único) e a pessoa se cadastra em /register (público). O código só aparece na criação.",
+      "item": [
+        {
+          "name": "Usuário logado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "Nome, login e perfil."
+          },
+          "id": "13fce862-4b2c-5d01-82df-fad840333588"
+        },
+        {
+          "name": "Gerar convite (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/invites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invites"
+              ]
+            },
+            "description": "Grava {{inviteCode}} e {{inviteId}}. O código não aparece de novo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data) { pm.collectionVariables.set('inviteCode', json.data.code); pm.collectionVariables.set('inviteId', json.data.id); }"
+                ]
+              }
+            }
+          ],
+          "id": "ef0d0fe1-aee5-5443-8f59-fefe803e3f16"
+        },
+        {
+          "name": "Listar convites (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/invites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invites"
+              ]
+            },
+            "description": "Situação VALID, USED ou EXPIRED e quem usou."
+          },
+          "id": "5518564a-836a-51a0-85f0-552c113fe644"
+        },
+        {
+          "name": "Cadastro com convite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "description": "Público. Perfil sempre user. 400 para convite inválido, vencido ou usado; 409 para login em uso.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inviteCode\": \"{{inviteCode}}\",\n  \"login\": \"nova.pessoa\",\n  \"name\": \"Nova Pessoa\",\n  \"password\": \"troque-esta-senha\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "id": "ec6ea540-60da-5ce0-9bcd-a0cf16867fc8"
+        },
+        {
+          "name": "Revogar convite (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/invites/{{inviteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invites",
+                "{{inviteId}}"
+              ]
+            },
+            "description": "Só convite não usado (usado dá 409)."
+          },
+          "id": "584a8704-3e92-5f47-ae37-dac7d90c71b4"
         }
       ]
     },
@@ -2120,6 +2246,14 @@
     },
     {
       "key": "recurringId",
+      "value": ""
+    },
+    {
+      "key": "inviteCode",
+      "value": ""
+    },
+    {
+      "key": "inviteId",
       "value": ""
     }
   ]

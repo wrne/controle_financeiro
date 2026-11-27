@@ -1,7 +1,7 @@
 import {logInfo} from '../../utils/logger.js';
 
 // Campos que nunca podem ser gravados em log
-const SENSITIVE_KEYS = new Set(['password', 'senha', 'token', 'authorization', 'secret'])
+const SENSITIVE_KEYS = new Set(['password', 'senha', 'token', 'authorization', 'secret', 'code', 'invitecode', 'convite'])
 const MAX_BODY_LOG_LENGTH = 2000
 
 function maskSensitive(value) {
