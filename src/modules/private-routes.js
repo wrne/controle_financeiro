@@ -8,6 +8,7 @@ import { newUserSchema } from "./users/users-schemas.js"
 
 import accountsRoute from "./accounts/routes/accounts-routes.js"
 import periodsRoute from "./periods/routes/periods-routes.js"
+import recurringRoute from "./recurring/routes/recurring-routes.js"
 import budgetRoute from "./budget/routes/budget-routes.js"
 import categoriesRoute from "./categories/routes/categories-routes.js"
 import categorizationRoute from "./categorization/routes/categorization-routes.js"
@@ -25,6 +26,7 @@ router.use(loggerMiddleware)// Middleware de logging
 
 router.use(accountsRoute); // Rotas de Contas
 router.use(periodsRoute); // Rotas de Periodos
+router.use(recurringRoute); // Lançamentos recorrentes
 router.use(budgetRoute); // Rotas de Orçamento (grade anual)
 router.use(categorizationRoute); // Regras e classificação automática
 router.use(categoryGroupsRoute); // Rotas de Grupos de categorias

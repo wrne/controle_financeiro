@@ -194,6 +194,73 @@ export const importBatches = pgTable('import_batches', {
 }))
 
 /**
+ * RECURRING TRANSACTIONS (lançamentos recorrentes)
+ * Mensais e só em conta corrente. Em cada mês ativo (início ≤ mês ≤ fim; sem fim = sem prazo) aparecem como
+ * "a lançar" e só entram no realizado depois de lançados (viram um lançamento com recurring_id).
+ * Dia que não existe no mês vira o último dia. O valor fica em recurring_amounts (histórico de reajustes).
+ */
+export const recurringTransactions = pgTable('recurring_transactions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  accountId: uuid('account_id').notNull().references(() => accounts.id),
+  categoryId: uuid('category_id').notNull().references(() => categories.id),
+  description: varchar('description', { length: 200 }).notNull(),
+  dayOfMonth: smallint('day_of_month').notNull(),
+  startYear: smallint('start_year').notNull(),
+  startMonth: smallint('start_month').notNull(),
+  endYear: smallint('end_year'),
+  endMonth: smallint('end_month'),
+  note: varchar('note', { length: 500 }),
+
+  ...timestamps
+}, (table) => ({
+  userIdx: index('recurring_transactions_user_idx').on(table.userId),
+  dayCk: check('recurring_transactions_day_ck', sql`${table.dayOfMonth} between 1 and 31`),
+  startCk: check('recurring_transactions_start_ck', sql`${table.startMonth} between 1 and 12 and ${table.startYear} between 2000 and 2100`),
+  endCk: check('recurring_transactions_end_ck', sql`(${table.endYear} is null and ${table.endMonth} is null) or (${table.endMonth} between 1 and 12 and ${table.endYear} * 12 + ${table.endMonth} >= ${table.startYear} * 12 + ${table.startMonth})`),
+  noteCk: check('recurring_transactions_note_ck', sql`${table.note} is null or length(trim(${table.note})) > 0`)
+}))
+
+/**
+ * RECURRING AMOUNTS
+ * Histórico de valores do recorrente: "a partir de from_year/from_month, o valor é amount_cents" (com sinal, como
+ * em transactions). O valor de um mês é o da versão mais recente que já vale nele.
+ */
+export const recurringAmounts = pgTable('recurring_amounts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  recurringId: uuid('recurring_id').notNull().references(() => recurringTransactions.id, { onDelete: 'cascade' }),
+  fromYear: smallint('from_year').notNull(),
+  fromMonth: smallint('from_month').notNull(),
+  amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+
+  ...timestamps
+}, (table) => ({
+  recurringFromUq: uniqueIndex('recurring_amounts_recurring_from_uq').on(table.recurringId, table.fromYear, table.fromMonth),
+  userIdx: index('recurring_amounts_user_idx').on(table.userId),
+  fromCk: check('recurring_amounts_from_ck', sql`${table.fromMonth} between 1 and 12 and ${table.fromYear} between 2000 and 2100`),
+  amountCk: check('recurring_amounts_amount_ck', sql`${table.amountCents} <> 0`)
+}))
+
+/**
+ * RECURRING SKIPS
+ * Mês pulado de um recorrente ("este mês não teve"): não aparece como a lançar.
+ */
+export const recurringSkips = pgTable('recurring_skips', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  recurringId: uuid('recurring_id').notNull().references(() => recurringTransactions.id, { onDelete: 'cascade' }),
+  year: smallint('year').notNull(),
+  month: smallint('month').notNull(),
+
+  ...timestamps
+}, (table) => ({
+  recurringMonthUq: uniqueIndex('recurring_skips_recurring_month_uq').on(table.recurringId, table.year, table.month),
+  userMonthIdx: index('recurring_skips_user_month_idx').on(table.userId, table.year, table.month),
+  monthCk: check('recurring_skips_month_ck', sql`${table.month} between 1 and 12`)
+}))
+
+/**
  * TRANSACTIONS (realizado)
  * amount_cents tem sinal em relação à categoria: positivo aumenta o realizado (gasto numa despesa, entrada
  * numa receita) e negativo abate (estorno, crédito, reembolso). Nunca zero.
@@ -230,6 +297,8 @@ export const transactions = pgTable('transactions', {
   // Só importados: lote de origem e hash de deduplicação (reimportar a mesma linha não duplica).
   importBatchId: uuid('import_batch_id').references(() => importBatches.id),
   dedupHash: varchar('dedup_hash', { length: 64 }),
+  // Lançado a partir de um recorrente (no máximo um por mês de caixa).
+  recurringId: uuid('recurring_id').references(() => recurringTransactions.id),
 
   ...timestamps
 }, (table) => ({
@@ -241,6 +310,8 @@ export const transactions = pgTable('transactions', {
   importBatchIdx: index('transactions_import_batch_idx').on(table.importBatchId),
   userNormIdx: index('transactions_user_description_norm_idx').on(table.userId, table.descriptionNorm),
   accountDedupUq: uniqueIndex('transactions_account_dedup_uq').on(table.accountId, table.dedupHash),
+  recurringMonthUq: uniqueIndex('transactions_recurring_month_uq').on(table.recurringId, table.cashYear, table.cashMonth),
+  recurringManualCk: check('transactions_recurring_ck', sql`${table.recurringId} is null or ${table.source} = 'MANUAL'`),
   categorySourceCk: check('transactions_category_source_ck', sql`(${table.categoryId} is null) = (${table.categorySource} is null) and (${table.categorySource} is null or ${table.categorySource} in ('MANUAL', 'RULE', 'HISTORY'))`),
   importCk: check('transactions_import_ck', sql`(${table.source} = 'IMPORT') = (${table.dedupHash} is not null and ${table.importBatchId} is not null)`),
   amountCk: check('transactions_amount_ck', sql`${table.amountCents} <> 0`),

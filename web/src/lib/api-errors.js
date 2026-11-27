@@ -36,6 +36,19 @@ const KNOWN = [
 	[/^an imported transaction has reimbursements|^a transaction that left the invoice has reimbursements/, 'Um lançamento da fatura tem reembolso ligado. Exclua o reembolso antes.'],
 	[/^import not found/, 'Importação não encontrada. Talvez já tenha sido desfeita; recarregue a página.'],
 	[/^(account|transaction) not found|^reimbursed transaction not found/, 'Não encontrado. Talvez já tenha sido excluído; recarregue a página.'],
+	[/^recurring transactions are only for checking accounts/, 'Só lançamento da conta corrente pode repetir: o que é pago no cartão chega pela fatura.'],
+	[/^end month must not be before the start month/, 'O último mês da repetição não pode ser antes do primeiro.'],
+	[/^recurring transaction has launched transactions/, 'A repetição já tem lançamentos neste mês ou depois. Exclua-os antes de parar.'],
+	[/^only manual transactions can repeat/, 'Só lançamento manual da conta corrente pode repetir (o do cartão vem da fatura).'],
+	[/^a reimbursement cannot repeat/, 'Reembolso não pode repetir.'],
+	[/^choose a category to repeat/, 'Escolha a categoria para repetir o lançamento.'],
+	[/^recurring transaction not found/, 'Repetição não encontrada. Talvez já tenha parado; recarregue a página.'],
+	[/^recurring transaction is not active in this month/, 'A repetição não vale neste mês (fora do início ou do fim).'],
+	[/^already launched in this month; delete/, 'Já foi lançado neste mês. Exclua o lançamento antes de pular.'],
+	[/^already launched in this month/, 'Já foi lançado neste mês.'],
+	[/^date must be in the month being launched/, 'A data precisa ser do mês que está sendo lançado.'],
+	[/^a recurring transaction stays in its month/, 'Lançamento que repete fica no seu mês: mude o dia, não o mês.'],
+	[/^month is closed; reopen it first/, 'O mês está fechado. Reabra o mês no Resultado antes.'],
 	[/^Validation failed/, 'Dados inválidos. Confira os campos.']
 ]
 

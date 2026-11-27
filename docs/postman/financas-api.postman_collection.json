@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c19b8022-5527-574b-ba7e-31eb1e43c0bb",
     "name": "Meu Controle Financeiro - API",
-    "description": "Collection da API REST (backend Node). Comece por Público → Login: o token (1h) é gravado em {{token}} e vai como Bearer em todas as outras.\n\nVariáveis da collection: baseUrl (padrão http://localhost:3001), login e password (preencha; não versione), year e month, e os ids preenchidos pelas criações (accountId, cardAccountId, groupId, categoryId, transactionId, periodId, importId, ruleId).\n\nRespostas: { status, message, data, error }. Valores em centavos (inteiros, sufixo Cents). Documentação completa em {{baseUrl}}/docs.",
+    "description": "Collection da API REST (backend Node). Comece por Público → Login: o token (1h) é gravado em {{token}} e vai como Bearer em todas as outras.\n\nVariáveis da collection: baseUrl (padrão http://localhost:3001), login e password (preencha; não versione), year e month, e os ids preenchidos pelas criações (accountId, cardAccountId, groupId, categoryId, transactionId, periodId, importId, ruleId, recurringId).\n\nRespostas: { status, message, data, error }. Valores em centavos (inteiros, sufixo Cents). Documentação completa em {{baseUrl}}/docs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -954,6 +954,50 @@
           "id": "7f0c269c-4262-5adf-ad0b-c037d68236d0"
         },
         {
+          "name": "Criar lançamento que repete todo mês",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "Cria o lançamento e o recorrente juntos (precisa de categoria). Nos meses seguintes aparece em Ocorrências do mês como PENDING. Grava {{transactionId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-11-20\",\n  \"description\": \"Aluguel\",\n  \"amountCents\": 250000,\n  \"accountId\": \"{{accountId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"note\": \"opcional\",\n  \"recurrence\": {\n    \"dayOfMonth\": 10,\n    \"endYear\": null,\n    \"endMonth\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('transactionId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "f3d74766-0f44-50b5-92c9-1e65776cbfed"
+        },
+        {
           "name": "Criar reembolso",
           "request": {
             "method": "POST",
@@ -1544,6 +1588,347 @@
       ]
     },
     {
+      "name": "Recorrentes",
+      "description": "Mensais, só em conta corrente. Normalmente nascem no próprio lançamento (POST /transactions com recurrence). Em cada mês aparecem a lançar (fora do realizado) até serem lançados ou pulados. Reajuste vale do mês em diante.",
+      "item": [
+        {
+          "name": "Listar recorrentes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recurring",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring"
+              ]
+            },
+            "description": "Com amounts (histórico de valores), currentAmountCents e launchedCount."
+          },
+          "id": "bee783f3-3f2d-5e16-8306-ee8dd5d7f459"
+        },
+        {
+          "name": "Criar recorrente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring"
+              ]
+            },
+            "description": "O valor vale a partir do mês de início. Grava {{recurringId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Aluguel\",\n  \"accountId\": \"{{accountId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"amountCents\": 250000,\n  \"dayOfMonth\": 10,\n  \"startYear\": 2026,\n  \"startMonth\": 11,\n  \"endYear\": null,\n  \"endMonth\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json.data.id) pm.collectionVariables.set('recurringId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "id": "1fc31cf2-00f5-5ec0-96f8-3bf7aa19ad12"
+        },
+        {
+          "name": "Consultar recorrente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}"
+              ]
+            },
+            "description": ""
+          },
+          "id": "2ceb3c3f-be4a-53ed-a2d4-708bd6c0c24b"
+        },
+        {
+          "name": "Atualizar recorrente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}"
+              ]
+            },
+            "description": "Envie só os campos a alterar; vale para os próximos lançamentos. Encerrar = endYear/endMonth.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayOfMonth\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "358e6ca3-6edf-5b35-ba06-0669ba2c3ff7"
+        },
+        {
+          "name": "Reajustar a partir de um mês",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}/amount",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}",
+                "amount"
+              ]
+            },
+            "description": "Os meses anteriores e os já lançados não mudam; reajustes posteriores são substituídos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromYear\": 2027,\n  \"fromMonth\": 1,\n  \"amountCents\": 265000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "42754cd5-7cbb-5dc8-9fb3-57292032834e"
+        },
+        {
+          "name": "Ocorrências do mês",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/occurrences?year={{year}}&month={{month}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "occurrences"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "{{year}}",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "month",
+                  "value": "{{month}}",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "PENDING (a lançar), LAUNCHED ou SKIPPED."
+          },
+          "id": "3e779630-cdab-5a2a-a59c-73c652603cba"
+        },
+        {
+          "name": "Lançar o mês",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}/launch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}",
+                "launch"
+              ]
+            },
+            "description": "date e amountCents opcionais. Valor diferente reajusta os seguintes, a não ser com onlyThisMonth.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026,\n  \"month\": 11,\n  \"amountCents\": 255000,\n  \"onlyThisMonth\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "96c95ecf-768b-5cdb-86d4-512b32382f1e"
+        },
+        {
+          "name": "Lançar todos do mês",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/launch-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "launch-all"
+              ]
+            },
+            "description": "Com data e valor previstos; mês fechado dá 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026,\n  \"month\": 11\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "229eb40a-25ba-5322-b98c-ae291037294e"
+        },
+        {
+          "name": "Pular o mês",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}/skip",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}",
+                "skip"
+              ]
+            },
+            "description": "skipped=false volta a prever. Já lançado dá 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026,\n  \"month\": 12,\n  \"skipped\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "ed9d0abb-a17d-5d23-b114-2be7ff4277eb"
+        },
+        {
+          "name": "Parar de repetir a partir de um mês",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}",
+                "stop"
+              ]
+            },
+            "description": "Encerra no mês anterior; sem lançamento antes desse mês, exclui o recorrente. Há lançamento neste mês ou depois: 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026,\n  \"month\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "id": "66483d4c-794d-5852-bd79-61919980affc"
+        },
+        {
+          "name": "Excluir recorrente",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recurring/{{recurringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring",
+                "{{recurringId}}"
+              ]
+            },
+            "description": "Só se nunca foi lançado (409: encerre com o mês de fim)."
+          },
+          "id": "78abf42e-e5dc-56fd-a1d2-46efe3c374a1"
+        }
+      ]
+    },
+    {
       "name": "Acompanhamento e Resultado",
       "description": "Comparativos por mês de caixa.",
       "item": [
@@ -1731,6 +2116,10 @@
     },
     {
       "key": "ruleId",
+      "value": ""
+    },
+    {
+      "key": "recurringId",
       "value": ""
     }
   ]

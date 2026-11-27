@@ -49,6 +49,16 @@ function Figure({ label, cents, className = '' }) {
 	)
 }
 
+/** Recorrentes previstos e ainda não lançados: fora do realizado, mostrados à parte. */
+function RecurringHint({ cents, year, month }) {
+	return (
+		<p className="mt-2 text-xs text-muted">
+			Recorrentes a lançar: <span className="tabular-nums text-foreground">{formatBRL(cents)}</span>{' '}
+			<Link href={`/lancamentos?ano=${year}&mes=${month}`} className="underline">lançar</Link>
+		</p>
+	)
+}
+
 async function Tracking({ searchParams }) {
 	const params = await searchParams
 	const { year, month, now } = await selectedPeriodAtRequest(params)
@@ -79,6 +89,7 @@ async function Tracking({ searchParams }) {
 						? <Figure label="Ainda pode gastar" cents={expense.remainingCents} className="font-medium" />
 						: <Figure label="Extrapolou" cents={-expense.remainingCents} className="font-medium text-red-600 dark:text-red-400" />}
 					<div className="mt-2"><UsageBar budget={expense.budgetCents} actual={expense.actualCents} kind="DESPESA" /></div>
+					{s.recurring?.expenseCents ? <RecurringHint cents={s.recurring.expenseCents} year={year} month={month} /> : null}
 				</Card>
 				<Card title="Receitas">
 					<Figure label="Orçado" cents={revenue.budgetCents} />
@@ -87,6 +98,7 @@ async function Tracking({ searchParams }) {
 						? <Figure label="Falta entrar" cents={revenue.remainingCents} className="font-medium" />
 						: <Figure label="Receita extra" cents={-revenue.remainingCents} className="font-medium text-emerald-700 dark:text-emerald-400" />}
 					<div className="mt-2"><UsageBar budget={revenue.budgetCents} actual={revenue.actualCents} kind="RECEITA" /></div>
+					{s.recurring?.revenueCents ? <RecurringHint cents={s.recurring.revenueCents} year={year} month={month} /> : null}
 				</Card>
 				<Card title="Sem categoria">
 					{s.pending.count > 0 ? (

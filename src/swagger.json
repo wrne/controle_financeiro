@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Meu Controle Financeiro - API",
-    "version": "0.6.0",
+    "version": "0.8.0",
     "description": "API do controle financeiro. Respostas seguem o formato { status, message, data, error }."
   },
   "components": {
@@ -368,6 +368,12 @@
                 "nullable": true
               }
             }
+          },
+          "recurringId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Recorrente que gerou o lançamento (no máximo um por mês)"
           }
         }
       },
@@ -410,6 +416,9 @@
           "reimbursesId": {
             "type": "string",
             "format": "uuid"
+          },
+          "recurrence": {
+            "$ref": "#/components/schemas/Recurrence"
           }
         }
       },
@@ -948,6 +957,15 @@
           },
           "ignored": {
             "type": "boolean"
+          },
+          "recurrence": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Recurrence"
+              }
+            ],
+            "nullable": true,
+            "description": "Objeto: passa a repetir (ou muda dia e prazo, se já repete). null: para de repetir depois do mês deste lançamento. Num lançado de recorrente, descrição, categoria e observação novas seguem para os próximos meses."
           }
         }
       },
@@ -1137,6 +1155,21 @@
               }
             },
             "description": "Lançamentos sem categoria no mês (fora do realizado)"
+          },
+          "recurring": {
+            "type": "object",
+            "description": "Recorrentes a lançar no mês (previstos, fora do realizado)",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "expenseCents": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
           }
         }
       },
@@ -1555,6 +1588,365 @@
           "applied": {
             "type": "integer",
             "description": "Gravados (ausente na prévia)"
+          }
+        }
+      },
+      "RecurringAmount": {
+        "type": "object",
+        "properties": {
+          "fromYear": {
+            "type": "integer",
+            "example": 2026
+          },
+          "fromMonth": {
+            "type": "integer",
+            "example": 3
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Centavos, com sinal (positivo aumenta o realizado da categoria; nunca zero)",
+            "example": 250000
+          }
+        }
+      },
+      "Recurring": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "example": "Aluguel"
+          },
+          "dayOfMonth": {
+            "type": "integer",
+            "example": 10,
+            "description": "1 a 31; em mês curto vale o último dia"
+          },
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer",
+            "nullable": true
+          },
+          "endMonth": {
+            "type": "integer",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "launchedCount": {
+            "type": "integer",
+            "description": "Lançamentos já gerados"
+          },
+          "amounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringAmount"
+            },
+            "description": "Histórico de valores (reajustes), do mais antigo ao mais novo"
+          },
+          "currentAmountCents": {
+            "type": "integer",
+            "description": "Valor no mês atual (São Paulo)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecurringInput": {
+        "type": "object",
+        "required": [
+          "description",
+          "accountId",
+          "categoryId",
+          "amountCents",
+          "dayOfMonth",
+          "startYear",
+          "startMonth"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Só conta corrente"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Centavos, com sinal (positivo aumenta o realizado da categoria; nunca zero)",
+            "example": 250000
+          },
+          "dayOfMonth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Com endMonth; sem os dois, sem prazo"
+          },
+          "endMonth": {
+            "type": "integer",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "RecurringUpdate": {
+        "type": "object",
+        "description": "Envie só os campos a alterar (ao menos um). Início e fim vão em pares. O valor muda por /recurring/{id}/amount.",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Só conta corrente"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dayOfMonth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Com endMonth; sem os dois, sem prazo"
+          },
+          "endMonth": {
+            "type": "integer",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "RecurringAmountInput": {
+        "type": "object",
+        "required": [
+          "fromYear",
+          "fromMonth",
+          "amountCents"
+        ],
+        "properties": {
+          "fromYear": {
+            "type": "integer",
+            "example": 2026
+          },
+          "fromMonth": {
+            "type": "integer",
+            "example": 3
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Centavos, com sinal (positivo aumenta o realizado da categoria; nunca zero)",
+            "example": 250000
+          }
+        }
+      },
+      "RecurringOccurrence": {
+        "type": "object",
+        "properties": {
+          "recurringId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Prevista (ou a do lançamento, se lançada)"
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Valor previsto do mês"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "LAUNCHED",
+              "SKIPPED"
+            ]
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "launchedAmountCents": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "RecurringLaunchInput": {
+        "type": "object",
+        "required": [
+          "year",
+          "month"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Opcional; precisa ser do mês"
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "Opcional; diferente do previsto reajusta deste mês em diante, a não ser com onlyThisMonth",
+            "example": 250000
+          },
+          "onlyThisMonth": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecurringLaunchResult": {
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "amountChanged": {
+            "type": "boolean",
+            "description": "Se o valor foi reajustado para os meses seguintes"
+          }
+        }
+      },
+      "RecurringSkipInput": {
+        "type": "object",
+        "required": [
+          "year",
+          "month",
+          "skipped"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "YearMonthInput": {
+        "type": "object",
+        "required": [
+          "year",
+          "month"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          }
+        }
+      },
+      "Recurrence": {
+        "type": "object",
+        "description": "Repetir todo mês a partir do mês do lançamento (conta corrente, com categoria, fora reembolso). Nos meses seguintes aparece em /recurring/occurrences como a lançar.",
+        "required": [
+          "dayOfMonth"
+        ],
+        "properties": {
+          "dayOfMonth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "description": "Em mês curto, o último dia"
+          },
+          "endYear": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Último mês (com endMonth); sem ele, sem prazo"
+          },
+          "endMonth": {
+            "type": "integer",
+            "nullable": true
           }
         }
       }
@@ -3947,7 +4339,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Com recurrence, o lançamento passa a repetir todo mês (cria o recorrente junto)."
       }
     },
     "/transactions/{id}": {
@@ -4119,7 +4512,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Lançado de recorrente: a data pode mudar dentro do mês, não para outro mês (400)."
       },
       "delete": {
         "tags": [
@@ -5391,6 +5785,954 @@
           },
           "401": {
             "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring": {
+      "get": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Lista os recorrentes (com histórico de valores e valor atual)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Recurring"
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Cria recorrente (o valor vale a partir do mês de início)",
+        "description": "Mensal e só em conta corrente.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos, conta que não é corrente, conta ou categoria arquivada, fim antes do início",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/occurrences": {
+      "get": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Ocorrências do mês de caixa: a lançar, lançadas e puladas",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RecurringOccurrence"
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/launch-all": {
+      "post": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Lança todas as a lançar do mês (data e valor previstos)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearMonthInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "launched": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "recurringId": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "error": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mês fechado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/{id}": {
+      "get": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Consulta recorrente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Atualiza recorrente (vale para os próximos lançamentos)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Exclui recorrente nunca lançado",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já tem lançamentos: encerre com o mês de fim",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/{id}/amount": {
+      "put": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Reajuste a partir de um mês",
+        "description": "O valor vale do mês informado em diante; os reajustes posteriores são substituídos. Meses anteriores e já lançados não mudam.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringAmountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/{id}/launch": {
+      "post": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Lança a ocorrência de um mês",
+        "description": "Cria um lançamento manual (categoria MANUAL) com recurringId. Lançar um mês pulado desfaz o pulo.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringLaunchInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RecurringLaunchResult"
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fora da vigência, data fora do mês, conta ou categoria arquivada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já lançado no mês ou mês fechado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/{id}/skip": {
+      "put": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Pula (ou volta a prever) um mês",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSkipInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "recurringId": {
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "integer"
+                        },
+                        "month": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fora da vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já lançado no mês ou mês fechado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recurring/{id}/stop": {
+      "post": {
+        "tags": [
+          "Recurring"
+        ],
+        "summary": "Para de repetir a partir de um mês",
+        "description": "Encerra no mês anterior. Se não houver lançamento antes desse mês, exclui o recorrente.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearMonthInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "recurringId": {
+                          "type": "string"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "endYear": {
+                          "type": "integer"
+                        },
+                        "endMonth": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "error": {
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Há lançamento neste mês ou depois",
             "content": {
               "application/json": {
                 "schema": {

@@ -44,7 +44,7 @@ Multiusuário só para separar os dados de cada login (uso pessoal e familiar). 
 
 ## Arquitetura e convenções (backend)
 
-- Estrutura por módulo em `src/modules/<modulo>/`: `routes` → `controllers` → `services` → `repositories`, mais `<modulo>-schemas.js` com os schemas `zod`. Módulos atuais: accounts, budget (grade de `budget_items`), categories, categorization (regras e classificação automática), category-groups, imports (importação da fatura), months (meses fechados), periods (faturas), results, summary (acompanhamento do mês e consultas do realizado), transactions, users.
+- Estrutura por módulo em `src/modules/<modulo>/`: `routes` → `controllers` → `services` → `repositories`, mais `<modulo>-schemas.js` com os schemas `zod`. Módulos atuais: accounts, budget (grade de `budget_items`), categories, categorization (regras e classificação automática), category-groups, imports (importação da fatura), months (meses fechados), periods (faturas), recurring (lançamentos recorrentes), results, summary (acompanhamento do mês e consultas do realizado), transactions, users.
 - Indentação com **tabs** nos arquivos existentes; manter o estilo do arquivo que estiver editando.
 - Respostas sempre via `res.success(data, msg)` e `res.error(status, error, title)`. O status e a mensagem finais vêm do tipo do erro:
   - `AppError(status, mensagem)` (`src/utils/app-error.js`) expõe a mensagem ao cliente;
@@ -95,6 +95,15 @@ Multiusuário só para separar os dados de cada login (uso pessoal e familiar). 
   - Telas: Lançamentos com filtro "Automáticos" (contagem; "confirmar" na linha), botão "Classificar pelo histórico", "sugestão: X (n de m vezes)" nos pendentes; no agrupado, categoria sugerida já escolhida, "Confirmar" e "sempre" (cria regra exata AUTO). Configurações → Regras. A importação mostra quantas entram classificadas e leva a "Revisar automáticos".
   - Regras do `wrne` (pedido do usuário, só sugerem): `ifd*` → Restaurantes; `mercadolivre*` e `mercado*mercadoliv` → Compras; `amazon` → Compras (o histórico vence: Prime continua em Assinaturas). Ensaio de setembro (não aplicado, o usuário vai testar): 109 pendentes → 50 sozinhos, 35 com sugestão do histórico, 7 com sugestão por regra, 17 sem nada.
   - Falta validar no navegador. Fora do escopo: recorrentes e projeção de parcelas.
+- Lançamentos recorrentes aplicados em 2026-11-26 (migration 0014, só acréscimos), com regras definidas pelo usuário:
+  - Só mensais e só em conta corrente. `recurring_transactions` (conta, categoria, descrição, dia 1 a 31 com último dia em mês curto, início e fim opcional, observação), `recurring_amounts` (histórico de valores: "a partir de tal mês, X") e `recurring_skips` (mês pulado). `transactions.recurring_id`, único por recorrente + mês de caixa.
+  - **Previstos para confirmar**: em cada mês ativo aparecem em Lançamentos como "A lançar", fora do realizado, até serem lançados (um a um ou "Lançar todos") ou pulados. Ocorrências calculadas na hora (`buildOccurrences` em `src/modules/recurring/recurring-calc.js`, puro e testado), sem tabela de ocorrências.
+  - **Reajuste**: o valor novo vale do mês em diante e substitui reajustes posteriores; meses anteriores e já lançados não mudam. Ao lançar com outro valor, reajusta, a não ser com "só este mês" (`onlyThisMonth`). Editar o valor de um lançado de recorrente oferece "Aplicar aos próximos meses" (marcado).
+  - Lançado vira lançamento `MANUAL` (ensina o histórico); a data muda só dentro do mês; excluir o lançado volta para "a lançar"; lançar um pulado desfaz o pulo. Mês fechado bloqueia lançar e pular (409). Recorrente com lançamentos não se exclui pela rota (409): parar a repetição.
+  - **Cadastro no próprio lançamento** (pedido do usuário em 2026-11-27: nada de tela separada): "Repetir todo mês" no novo lançamento e na edição, com dia do mês (acompanha a data) e "até" opcional. API: `recurrence` em `POST /transactions` (cria lançamento e recorrente juntos; categoria obrigatória; reembolso não repete) e em `PUT /transactions/:id` (objeto liga ou muda dia/prazo; `null` para depois do mês do lançamento). No lançado, descrição, categoria e observação novas seguem para os próximos.
+  - Rotas: `/recurring` (CRUD, sem tela), `PUT /recurring/:id/amount`, `GET /recurring/occurrences?year&month`, `POST /recurring/:id/launch`, `POST /recurring/launch-all`, `PUT /recurring/:id/skip`, `POST /recurring/:id/stop` (encerra no mês anterior; sem lançamento antes, exclui); `GET /summary` traz `recurring` (a lançar, despesa e receita).
+  - Telas: bloco "A lançar" em Lançamentos (Lançar, Pular, Parar, Lançar todos; só sem filtro de situação; marca "recorrente" nos lançados); "Recorrentes a lançar" nos cards do Resumo por Mês.
+  - Falta validar no navegador. Fora do escopo: outras frequências, preencher o orçamento a partir dos recorrentes.
 - Faturas reais em `dados/` (jan a nov/2026 pagas, dez/2026 aberta; fora do git), todas importadas sem erro num teste. Formato (aba única): cabeçalho com nome/agência/conta (ignorar), "Valor (parcial)" e vencimento; linhas com Data, Lançamento, Parcelamento ("Parcela 2 de 12"), Valor, Titularidade, Nome, Tipo do cartão e "****1234". O pagamento anterior vem como "Pagamento Com Saldo"; créditos: "Credito Prov Contestacao", "Cancelamento De Compra - …", "Redução Mensalidade - …". A soma sem o pagamento bate com o cabeçalho, exceto quando a fatura anterior não foi paga inteira: aí o cabeçalho traz também esse saldo (total anterior − pagamento), que não é lançado de novo (já pesou no mês anterior); a conferência mostra "confere com o saldo da fatura anterior" (`checkTotals`, status `CARRY`) quando a fatura anterior fechada já foi importada. Fatura paga traz "Fatura Paga - Mês/Ano" e "Valor"; aberta, "Valor (parcial)". O vencimento real é o dia 15, adiado para o dia útil seguinte (15 a 18); a conferência aceita até 4 dias depois do calculado. Pelas datas das compras, o fechamento fica por volta do dia 7. A cidade vem cortada em 13 caracteres e compras no exterior terminam com outro país ("…san franciscousa"). Descrições vêm com a cidade colada ("…sao Paulobra") ou em colunas de largura fixa ("… Sao Paulo     Bra").
 - Telas da Entrega 1 em `web/src/app/(app)/`: `categorias` (criar, renomear, reordenar, mover, arquivar e excluir grupos e categorias), `orcamento` (grade anual editável com subtotais e visão do mês; ?ano= e ?mes=), `resultado` (Resultado orçado por mês e no ano) e a página inicial com o Resultado do mês atual. Gravações por Server Actions (`actions.js` de cada tela, com `runAction` de `web/src/lib/action-result.js`, que repassa o redirect de sessão vencida). A grade recalcula os totais na tela (`web/src/lib/budget-grid.js`). Validada pelo usuário no navegador em 2026-11-08.
 - Fundação do front (Entrega 1.0) feita em `web/`: login por Server Action, sessão em cookie `httpOnly` `fin_session` (vence junto com o JWT, 1h; sem refresh token), `src/proxy.js` redireciona para `/login` sem sessão válida, "Sair" apaga o cookie, layout base, `src/lib/money.js` (texto pt-BR ↔ centavos, com testes) e `MoneyInput`. - Como o front fala com a API: Server Components e Server Actions usam `api()` de `web/src/lib/api.js`; Client Components usam `apiClient()` de `web/src/lib/api-client.js`, que chama `/api/<caminho>` (route handler `web/src/app/api/[...path]/route.js`), e esse repassa ao backend com o token. Requisição que altera dados exige `Origin` do próprio site (CSRF).
@@ -119,7 +128,7 @@ Receita bruta = soma das categorias de grupos `RECEITA`. Despesas de trabalho, i
 
 Mês com realizado usa o realizado; mês sem realizado usa o orçado (mesma regra da aba "Renda" da planilha original: `realizado` se for número, senão `orçado`). Na Entrega 1 só existe orçado.
 
-Nem tudo vem do cartão (imposto, provisão de férias, aluguel, pensão): precisa de lançamento manual e, depois, de recorrentes.
+Nem tudo vem do cartão (imposto, provisão de férias, aluguel, pensão): vem de lançamento manual ou de recorrente.
 
 ## Importação da fatura (Itaú, xlsx)
 
@@ -186,14 +195,14 @@ Objetivo: transação conhecida é categorizada sozinha na importação; as dema
 
 ## Próximas melhorias (backlog)
 
-As Entregas 0 a 3 estão concluídas. Itens levantados, ainda sem ordem definida; cada um vira uma entrega (fatia vertical, backend e front juntos) e começa com um plano aprovado pelo usuário.
+As Entregas 0 a 3 e os lançamentos recorrentes estão concluídos. Itens levantados, ainda sem ordem definida; cada um vira uma entrega (fatia vertical, backend e front juntos) e começa com um plano aprovado pelo usuário.
 
 Funcionalidades adiadas das entregas anteriores:
-- **Lançamentos recorrentes:** aluguel, pensão, imposto, provisão de férias e outros gastos fora do cartão, gerados a cada mês para confirmar (hoje são lançados à mão).
 - **Projeção de parcelas futuras:** mostrar nos meses seguintes as parcelas que ainda vão cair no cartão ("Parcela 7 de 10" → mais 3 meses), no orçamento e no Resumo por Mês.
 - **Imposto e Provisão Férias como fórmula:** percentual da receita (e renda por valor-hora), como na planilha original; hoje são valores digitados.
 
 Novas:
+- **Cadastro de novos usuários (próxima, pedida pelo usuário):** tela para criar usuários, com opção na tela de login. Hoje só existe `POST /newUser` (admin) e `npm run set-password`.
 - **Hospedagem em host externo:** sair do ambiente local. Envolve proxy reverso com HTTPS na frente do Next, `TRUST_PROXY` no backend (resolve o limite de login, ver "Decisões pendentes"), variáveis de ambiente e segredos no host, banco de produção separado do de teste, migrations no deploy, logs e backup.
 - **Melhorias visuais, de UX e identidade visual:** nome e marca, paleta e tipografia, componentes consistentes, estados vazios, carregamento e erro, uso no celular.
 - **Gráficos e dashboard na página inicial:** acompanhamento visual do mês e do ano (orçado × realizado, evolução do Resultado, despesas por grupo e categoria).

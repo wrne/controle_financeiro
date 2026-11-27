@@ -11,9 +11,11 @@ import { Notice, inputClass, buttonClass, primaryButtonClass, iconButtonClass, s
 import { MoneyInput } from '@/components/money-input'
 import { Modal } from '@/components/modal'
 import { GroupedView } from './grouped-view'
-import { createTransaction, updateTransaction, deleteTransaction, categorizeTransactions, autoCategorize } from './actions'
+import { RecurringBlock } from './recurring-block'
+import { monthLabel, parseMonthInput, toMonthInput } from '@/lib/recurring'
+import { createTransaction, updateTransaction, deleteTransaction, categorizeTransactions, autoCategorize, setRecurringAmount } from './actions'
 
-export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, view, pendingCount, autoCount, today }) {
+export function TransactionsView({ transactions, accounts, groups, year, month, accountId, filter, view, pendingCount, autoCount, occurrences, closed, recurrences, today }) {
 	const router = useRouter()
 	const [error, setError] = useState(null)
 	const [info, setInfo] = useState(null)
@@ -139,6 +141,8 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 				{checking.length === 0 && <span className="text-sm text-muted">Cadastre uma conta corrente em <Link href="/contas" className="underline">Contas</Link> para lançar.</span>}
 			</div>
 
+			<RecurringBlock occurrences={occurrences} categories={categories} year={year} month={month} closed={closed} run={run} disabled={pending} onInfo={setInfo} />
+
 			{view === 'agrupado' && (
 				<>
 					<div className="mb-3 flex flex-wrap justify-end gap-x-5 gap-y-1 text-sm text-muted"><TotalsLine count={transactions.length} totals={totals} /></div>
@@ -217,6 +221,8 @@ export function TransactionsView({ transactions, accounts, groups, year, month, 
 			{dialog && (
 				<TransactionDialog
 					dialog={dialog}
+					recurrence={dialog.tx?.recurringId ? recurrences[dialog.tx.recurringId] ?? null : null}
+					accountById={accountById}
 					groups={groups}
 					checking={checking}
 					defaultDate={defaultDate}
@@ -274,6 +280,7 @@ function TransactionRow({ tx, original, account, category, suggestion, groups, s
 							{tx.reimbursedCents >= tx.amountCents ? 'reembolsada' : `reembolsado ${formatBRL(tx.reimbursedCents)}`}
 						</span>
 					)}
+					{tx.recurringId && <span className="rounded bg-violet-50 px-1.5 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200" title="Lançado a partir de um recorrente">recorrente</span>}
 					{ignored && <span className="rounded bg-background px-1.5 text-xs no-underline">ignorado</span>}
 				</div>
 				{tx.note && <p className="mt-0.5 text-xs text-muted">💬 {tx.note}</p>}
@@ -313,7 +320,7 @@ function TransactionRow({ tx, original, account, category, suggestion, groups, s
 }
 
 /** Formulário de novo lançamento, edição ou reembolso. */
-function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run }) {
+function TransactionDialog({ dialog, recurrence, accountById, groups, checking, defaultDate, onClose, run }) {
 	const { mode, tx } = dialog
 	const isReimbursement = mode === 'reimburse' || Boolean(tx?.reimbursesId)
 	const imported = tx?.source === 'IMPORT'
@@ -326,13 +333,41 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 	const [accountId, setAccountId] = useState(checking[0]?.id ?? '')
 	const [categoryId, setCategoryId] = useState(mode === 'edit' ? tx.categoryId : null)
 	const [note, setNote] = useState(mode === 'edit' ? tx.note ?? '' : '')
+	// Lançado de um recorrente: o valor novo vale também para os próximos meses (reajuste), a não ser desmarcando.
+	const [applyNext, setApplyNext] = useState(true)
+	// Repetir todo mês: começa no mês do lançamento, com este valor; nos meses seguintes aparece em "A lançar".
+	const wasRecurring = Boolean(tx?.recurringId)
+	const [repeat, setRepeat] = useState(wasRecurring)
+	const [day, setDay] = useState(recurrence?.dayOfMonth ?? Number((mode === 'edit' ? tx.date : defaultDate).slice(8, 10)))
+	const [dayEdited, setDayEdited] = useState(wasRecurring)
+	const [endValue, setEndValue] = useState(toMonthInput(recurrence?.endYear, recurrence?.endMonth))
+	const txAccount = mode === 'edit' ? accountById.get(tx.accountId) : null
+	const canRepeat = !isReimbursement && !imported && (mode === 'create' || (txAccount?.type === 1 && (!txAccount.archivedAt || wasRecurring)))
+	const endMonth = parseMonthInput(endValue)
+	const startYear = Number(date.slice(0, 4)), startMonth = Number(date.slice(5, 7))
+	const repeatError = !repeat || !canRepeat ? null
+		: !categoryId ? 'Escolha a categoria para repetir.'
+		: !(Number(day) >= 1 && Number(day) <= 31) ? 'Dia do mês entre 1 e 31.'
+		: endValue && !endMonth ? 'Último mês inválido.'
+		: endMonth && !wasRecurring && endMonth.year * 12 + endMonth.month < startYear * 12 + startMonth ? 'O último mês não pode ser antes deste.'
+		: null
+
+	function changeDate(value) {
+		setDate(value)
+		// O dia da repetição acompanha a data até ser escolhido à mão.
+		if (!dayEdited && /^\d{4}-\d{2}-\d{2}$/.test(value)) setDay(Number(value.slice(8, 10)))
+	}
+
+	function recurrenceBody() {
+		return { dayOfMonth: Number(day), endYear: endMonth?.year ?? null, endMonth: endMonth?.month ?? null }
+	}
 
 	const signed = toSignedCents(cents, isReimbursement || credit)
 	const title = mode === 'create' ? 'Novo lançamento' : mode === 'reimburse' ? 'Reembolso' : 'Editar lançamento'
 
 	async function submit(event) {
 		event.preventDefault()
-		if (signed === null) return
+		if (signed === null || repeatError) return
 		let ok
 		if (mode === 'edit') {
 			const changes = {}
@@ -343,11 +378,23 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 			}
 			if (!tx.reimbursesId && categoryId !== tx.categoryId) changes.categoryId = categoryId
 			if ((note.trim() || null) !== tx.note) changes.note = note
-			ok = Object.keys(changes).length === 0 || await run(() => updateTransaction(tx.id, changes))
+			if (canRepeat) {
+				if (wasRecurring && !repeat) changes.recurrence = null
+				else if (repeat && (!wasRecurring || Number(day) !== recurrence?.dayOfMonth
+					|| (endMonth?.year ?? null) !== (recurrence?.endYear ?? null) || (endMonth?.month ?? null) !== (recurrence?.endMonth ?? null))) {
+					changes.recurrence = recurrenceBody()
+				}
+			}
+			ok = Object.keys(changes).length === 0 || await run(async () => {
+				const result = await updateTransaction(tx.id, changes)
+				if (!result.ok || !tx.recurringId || !repeat || changes.amountCents === undefined || !applyNext) return result
+				return setRecurringAmount(tx.recurringId, tx.cashYear, tx.cashMonth, changes.amountCents)
+			})
 		} else {
 			ok = await run(() => createTransaction({
 				date, description, amountCents: signed, accountId, note,
-				...(mode === 'reimburse' ? { reimbursesId: tx.id } : { categoryId })
+				...(mode === 'reimburse' ? { reimbursesId: tx.id } : { categoryId }),
+				...(repeat && canRepeat ? { recurrence: recurrenceBody() } : {})
 			}))
 		}
 		if (ok) onClose()
@@ -367,7 +414,7 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 				<div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
 					<label className="flex flex-col gap-1">
 						<span className="text-xs text-muted">Data</span>
-						<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required disabled={imported} className={inputClass} />
+						<input type="date" value={date} onChange={(e) => changeDate(e.target.value)} required disabled={imported} className={inputClass} />
 					</label>
 					<label className="flex flex-col gap-1">
 						<span className="text-xs text-muted">Descrição</span>
@@ -390,6 +437,18 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 						)}
 				</div>
 
+				{mode === 'edit' && tx.recurringId && repeat && signed !== null && signed !== tx.amountCents && (
+					<label className="flex items-start gap-2 rounded-md bg-background px-3 py-2">
+						<input type="checkbox" checked={applyNext} onChange={(e) => setApplyNext(e.target.checked)} className="mt-0.5" />
+						<span>
+							Aplicar aos próximos meses
+							<span className="block text-xs text-muted">
+								{applyNext ? 'Reajusta o recorrente a partir deste mês. Os meses anteriores não mudam.' : 'Só este mês: o recorrente continua com o valor atual.'}
+							</span>
+						</span>
+					</label>
+				)}
+
 				{mode !== 'edit' && (
 					<label className="flex flex-col gap-1">
 						<span className="text-xs text-muted">Conta</span>
@@ -407,6 +466,40 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 					</label>
 				)}
 
+				{canRepeat && (
+					<div className="rounded-md border border-line px-3 py-2">
+						<label className="flex items-center gap-2">
+							<input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+							Repetir todo mês
+						</label>
+						{repeat && (
+							<div className="mt-2 flex flex-col gap-2">
+								<div className="grid gap-3 sm:grid-cols-2">
+									<label className="flex flex-col gap-1">
+										<span className="text-xs text-muted">Dia do mês</span>
+										<input type="number" min={1} max={31} value={day} onChange={(e) => { setDay(e.target.value); setDayEdited(true) }} required className={inputClass} />
+										{Number(day) >= 29 && <span className="text-xs text-muted">Em mês mais curto, o último dia.</span>}
+									</label>
+									<label className="flex flex-col gap-1">
+										<span className="text-xs text-muted">Até (opcional)</span>
+										<input type="month" value={endValue} onChange={(e) => setEndValue(e.target.value)} className={inputClass} />
+										<span className="text-xs text-muted">Vazio: sem prazo.</span>
+									</label>
+								</div>
+								<p className="text-xs text-muted">
+									{wasRecurring
+										? 'Dia e prazo novos valem para os próximos meses. Descrição, categoria e observação alteradas aqui também seguem para os próximos.'
+										: 'Nos meses seguintes aparece em "A lançar", com este valor, para você confirmar (dá para mudar o valor e a data ao lançar).'}
+								</p>
+								{repeatError && <p className="text-xs text-red-600">{repeatError}</p>}
+							</div>
+						)}
+						{wasRecurring && !repeat && (
+							<p className="mt-1 text-xs text-muted">Para de repetir depois de {monthLabel(tx.cashYear, tx.cashMonth)}. Os meses já lançados ficam.</p>
+						)}
+					</div>
+				)}
+
 				<label className="flex flex-col gap-1">
 					<span className="text-xs text-muted">Observação</span>
 					<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} className={inputClass} placeholder="Opcional" />
@@ -418,7 +511,7 @@ function TransactionDialog({ dialog, groups, checking, defaultDate, onClose, run
 
 				<div className="flex justify-end gap-2">
 					<button type="button" onClick={onClose} className={buttonClass}>Cancelar</button>
-					<button type="submit" className={primaryButtonClass} disabled={signed === null || (maxReimburse !== null && -signed > maxReimburse)}>Salvar</button>
+					<button type="submit" className={primaryButtonClass} disabled={signed === null || Boolean(repeatError) || (maxReimburse !== null && -signed > maxReimburse)}>Salvar</button>
 				</div>
 			</form>
 		</Modal>

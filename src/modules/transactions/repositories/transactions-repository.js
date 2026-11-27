@@ -25,6 +25,7 @@ export const transactionColumns = {
 	reimbursesId: transactions.reimbursesId,
 	source: transactions.source,
 	importBatchId: transactions.importBatchId,
+	recurringId: transactions.recurringId,
 	createdAt: transactions.createdAt,
 	updatedAt: transactions.updatedAt
 }

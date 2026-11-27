@@ -218,7 +218,8 @@ As mensagens da API são em inglês (para quem integra). O front as traduz em `w
 | periods | faturas (só leitura; criadas pela importação) | `/periods`, `/periods/:id` |
 | imports | importação da fatura (prévia, importar, desfazer) | `POST /imports/preview`, `/imports`, `/imports/:id` |
 | categorization | regras explícitas e classificação automática | `/categorization-rules`, `/categorization-rules/:id`, `POST /transactions/auto-categorize` |
-| summary | orçado × realizado × saldo do mês | `GET /summary/:year/:month` |
+| recurring | lançamentos recorrentes (mensais, conta corrente): cadastro, reajuste, ocorrências do mês, lançar, pular e parar (a tela cria pelo lançamento: `recurrence` em `/transactions`) | `/recurring`, `/recurring/:id`, `PUT /recurring/:id/amount`, `GET /recurring/occurrences`, `POST /recurring/:id/launch`, `POST /recurring/launch-all`, `PUT /recurring/:id/skip`, `POST /recurring/:id/stop` |
+| summary | orçado × realizado × saldo do mês, mais os recorrentes a lançar | `GET /summary/:year/:month` |
 | months | meses fechados, pendentes e automáticos por mês | `GET /months/:year`, `PUT /months/:year/:month` |
 | results | Resultado do ano (orçado e realizado) | `GET /results/:year` |
 
@@ -254,6 +255,11 @@ erDiagram
   categories ||--o{ transactions : classifica
   transactions ||--o{ transactions : "reembolsa (reimburses_id)"
   categories ||--o{ categorization_rules : "destino da regra"
+  accounts ||--o{ recurring_transactions : "recorrentes (corrente)"
+  categories ||--o{ recurring_transactions : classifica
+  recurring_transactions ||--o{ recurring_amounts : "valores (reajustes)"
+  recurring_transactions ||--o{ recurring_skips : "meses pulados"
+  recurring_transactions ||--o{ transactions : "lançou (1 por mês)"
   Users ||--o{ closed_months : fecha
 ```
 
@@ -293,8 +299,15 @@ erDiagram
 | `reimburses_id` | reembolso daquela despesa (mesma categoria) |
 | `source` | `MANUAL` ou `IMPORT` |
 | `import_batch_id`, `dedup_hash` | só importados (check `source = IMPORT` ⇔ ambos preenchidos); hash único por conta |
+| `recurring_id` | lançado a partir de um recorrente (só `MANUAL`); único por recorrente + mês de caixa |
 
 **`categorization_rules`**: `match_type` (`EXACT` ou `PREFIX`), `pattern` (normalizado leve), `category_id` (`on delete cascade`), `mode` (`AUTO` classifica, `SUGGEST` sugere). Único por usuário + tipo + padrão.
+
+**`recurring_transactions`**: `account_id` (só conta corrente), `category_id`, `description`, `day_of_month` (1 a 31; em mês curto, o último dia), `start_year`/`start_month`, `end_year`/`end_month` (opcionais, juntos; fim ≥ início), `note`. Conta e categoria em uso não se excluem (FK).
+
+**`recurring_amounts`**: histórico de valores: `recurring_id` (`on delete cascade`), `from_year`/`from_month`, `amount_cents` (com sinal, ≠ 0). Único por recorrente + mês. O valor de um mês é o da versão mais recente que já vale nele.
+
+**`recurring_skips`**: mês pulado (`recurring_id`, `year`, `month`), único por recorrente + mês.
 
 **`closed_months`**: `year`, `month`. Único por usuário + ano + mês.
 
@@ -303,7 +316,7 @@ erDiagram
 - Fluxo: editar `src/infra/db/schemas.js` → `npm run generate` → revisar o SQL gerado → `npm run migrate`.
 - O drizzle-kit pergunta de forma interativa quando uma mudança remove e cria colunas ao mesmo tempo ("é renomeação?"). Para não travar, gere em **dois passos**: primeiro só as remoções, depois só as criações.
 - Dados existentes que violariam um check novo são ajustados com um `UPDATE` escrito à mão no SQL, antes do check (ex.: 0011, 0012 e 0013).
-- Histórico: 0007/0008 (grupos, categorias, `budget_items`), 0009 (comentários), 0010/0011 (contas, faturas e lançamentos refeitos, meses fechados), 0012 (importação), 0013 (regras e `category_source`).
+- Histórico: 0007/0008 (grupos, categorias, `budget_items`), 0009 (comentários), 0010/0011 (contas, faturas e lançamentos refeitos, meses fechados), 0012 (importação), 0013 (regras e `category_source`), 0014 (recorrentes).
 
 ---
 
@@ -404,6 +417,19 @@ flowchart TD
 - Padrão das regras (`normalizeRulePattern`): minúsculas, sem acento, espaços colapsados, sem espaços em volta de `*`; não corta cidade. A regra exata compara com a descrição normalizada como aparece na tela.
 - Intermediários de pagamento (`mp*`, `ifd*`, `dl*`, `jim.com*`...) cobrem lojas de categorias diferentes. Por isso prefixo nunca é aprendido sozinho: só regra criada pelo usuário.
 
+### Lançamentos recorrentes
+
+- Só **mensais** e só em **conta corrente** (o que é pago no cartão chega pela fatura e o histórico classifica).
+- **Nascem no próprio lançamento**: `recurrence: { dayOfMonth, endYear?, endMonth? }` em `POST /transactions` cria o lançamento e o recorrente juntos (começa no mês do lançamento, com o valor, a descrição, a categoria e a observação dele; categoria obrigatória; reembolso não repete). Em `PUT /transactions/:id`, um objeto liga a repetição num lançamento existente (ou muda dia e prazo) e `null` para de repetir depois do mês dele. Num lançado de recorrente, descrição, categoria e observação novas seguem para os próximos meses. Não há tela separada de recorrentes (a rota `/recurring` continua na API).
+- **Parar** (`POST /recurring/:id/stop {year, month}`, botão "Parar" no "A lançar"): encerra no mês anterior; sem lançamento antes desse mês, exclui o recorrente; com lançamento no mês ou depois, 409.
+- Em cada mês ativo (início ≤ mês ≤ fim), a ocorrência está **a lançar** (prevista), **lançada** (existe lançamento com `recurring_id` no mês de caixa) ou **pulada**. As ocorrências não são gravadas: são calculadas na hora (`buildOccurrences` em `src/modules/recurring/recurring-calc.js`).
+- **Previsto não é realizado**: só entra nos totais depois de lançado. O Resumo do mês mostra à parte os recorrentes a lançar (`recurring` em `GET /summary`).
+- **Lançar** cria um lançamento manual (categoria `MANUAL`, ensina o histórico) com a data do dia no mês e o valor do mês; dá para mudar a data (dentro do mês) e o valor. Um valor diferente **reajusta deste mês em diante**, a não ser com `onlyThisMonth` ("só este mês"). Lançar um mês pulado desfaz o pulo.
+- **Reajuste** (`PUT /recurring/:id/amount` ou ao lançar): grava a versão a partir do mês e remove as posteriores (os meses seguintes seguem este valor). Os meses anteriores e os já lançados não mudam. Na tela, editar o valor de um lançado de recorrente oferece "Aplicar aos próximos meses" (marcado por padrão).
+- O lançado de um recorrente pode mudar a data só dentro do mesmo mês (400). Excluí-lo faz a ocorrência voltar a "a lançar".
+- **Mês fechado** bloqueia lançar, lançar todos e pular (409).
+- Recorrente com lançamentos não se exclui pela rota (409): para-se a repetição.
+
 ---
 
 ## 7. Fluxos principais
@@ -479,7 +505,7 @@ sequenceDiagram
 | `/` | Início | Resultado do mês atual e atalhos |
 | `/resumo` | Resumo por Mês | orçado × realizado × saldo por categoria; "Extrapolou" e "Receita extra" |
 | `/orcamento` | Orçamento | grade anual editável (subtotais, replicar, comentários) e visão do mês |
-| `/lancamentos` | Lançamentos | lista ou agrupado; filtros Todos, Pendentes, Automáticos e Ignorados; categoria na linha, lote, "Iguais", sugestões, "Classificar pelo histórico", novo, editar, reembolso, ignorar e excluir |
+| `/lancamentos` | Lançamentos | lista ou agrupado; filtros Todos, Pendentes, Automáticos e Ignorados; categoria na linha, lote, "Iguais", sugestões, "Classificar pelo histórico", novo, editar, reembolso, ignorar e excluir; opção "Repetir todo mês" no novo lançamento e na edição (dia do mês e "até", opcional); bloco "A lançar" com os recorrentes do mês (lançar com data e valor, "só este mês", pular, parar, lançar todos) |
 | `/resultado` | Resultado | Resultado orçado e realizado por mês; fechar e reabrir mês |
 | `/contas` | Configurações | contas corrente e cartão |
 | `/categorias` | Configurações | grupos e categorias |
@@ -510,6 +536,7 @@ O mês e o ano escolhidos ficam no cookie `fin_periodo` (`YYYY-MM`, não sensív
 | `period.js` | resolução do período (URL, cookie, atual) |
 | `budget-grid.js` | totais da grade do orçamento na tela |
 | `transactions.js` | sinal do valor, opções de categoria, totais da lista, `sameKey`, `groupBySameKey`, `isAuto`, `suggestionLabel` |
+| `recurring.js` | dias do mês, rótulo do mês e campo `<input type="month">` da repetição |
 | `auth-token.js` | leitura do JWT sem verificar assinatura (checagem otimista), opções do cookie, `safeNextPath` |
 | `api-errors.js` | tradução das mensagens da API |
 
@@ -549,7 +576,7 @@ Regras do projeto:
 - **Postman**: importe `docs/postman/financas-api.postman_collection.json` e, se quiser, o ambiente `docs/postman/financas-local.postman_environment.json`.
   1. Preencha as variáveis `login` e `password` (não versione a senha).
   2. Rode Público → Login: o token vai para `{{token}}` e é usado como Bearer em todas as outras requisições.
-  3. As criações gravam os ids em variáveis (`accountId`, `cardAccountId`, `groupId`, `categoryId`, `transactionId`, `periodId`, `importId`, `ruleId`).
+  3. As criações gravam os ids em variáveis (`accountId`, `cardAccountId`, `groupId`, `categoryId`, `transactionId`, `periodId`, `importId`, `ruleId`, `recurringId`).
   4. Nas importações, selecione o arquivo .xlsx no campo `file` do body.
 - Formato: `{ status, message, data, error }`. Valores em centavos. Datas `YYYY-MM-DD`. Ids UUID.
 
@@ -580,7 +607,6 @@ Regras do projeto:
 O backlog completo e atualizado fica no `CLAUDE.md` ("Próximas melhorias").
 
 Funcionalidades adiadas:
-- **Lançamentos recorrentes** (aluguel, pensão, imposto, provisão de férias...).
 - **Projeção de parcelas futuras** nos meses seguintes.
 - **Imposto e Provisão Férias como fórmula** (percentual da receita, como na planilha original).
 
@@ -589,6 +615,8 @@ Novas melhorias:
 - **Visual, UX e identidade visual**: marca, paleta, tipografia, componentes consistentes, estados vazios e uso no celular.
 - **Gráficos e dashboard na página inicial**: orçado × realizado, evolução do Resultado, despesas por grupo e categoria.
 - **Tela de análises e insights**: comparativos entre meses, maiores gastos e estabelecimentos, categorias que mais extrapolam, tendências e alertas.
+
+Próxima: **cadastro de novos usuários** por uma tela, com opção na tela de login.
 
 Decisões pendentes:
 - **`household`**: decidir se a família vai compartilhar o orçamento. Hoje todo dado pertence a um usuário, e a mudança afeta o modelo de dados.
